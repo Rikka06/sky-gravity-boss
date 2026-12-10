@@ -48,6 +48,9 @@
 
   var PHASE_RATES = { 1: 1.0, 2: 1.04, 3: 1.08 };
   var PHASE_BGM_GAINS = { 1: 0.25, 2: 0.28, 3: 0.31 };
+  var AUDIO_KEYS = Object.keys(AUDIO_FILES);
+  var TOTAL_AUDIO_COUNT = AUDIO_KEYS.length;
+  var FETCH_TIMEOUT_MS = 8000;
 
   var ctx = null;
   var compressor = null;
@@ -57,8 +60,12 @@
 
   var rawBuffers = {};
   var decodedBuffers = {};
-  var fetchInFlight = {};
+  var fetchPromises = {};
+  var failedMap = {};
   var decodeInFlight = {};
+  var preloadPromise = null;
+  var preloadFinished = false;
+  var progressListeners = [];
 
   var muted = false;
   var bgmWanted = false;
@@ -163,55 +170,214 @@
     }
   }
 
-  function fetchAsset(key) {
-    if (decodedBuffers[key] || fetchInFlight[key]) return;
-    if (rawBuffers[key]) {
-      if (ctx) decodeRaw(key, rawBuffers[key]);
-      return;
+  function countLoaded() {
+    var n = 0;
+    for (var i = 0; i < AUDIO_KEYS.length; i++) {
+      var k = AUDIO_KEYS[i];
+      if (rawBuffers[k] || decodedBuffers[k]) n++;
     }
-    if (typeof global.fetch !== 'function') return;
+    return n;
+  }
 
-    var url = AUDIO_FILES[key];
-    if (!url) return;
-    fetchInFlight[key] = true;
+  function countSettled() {
+    var n = 0;
+    for (var i = 0; i < AUDIO_KEYS.length; i++) {
+      var k = AUDIO_KEYS[i];
+      if (rawBuffers[k] || decodedBuffers[k] || failedMap[k]) n++;
+    }
+    return n;
+  }
 
-    try {
-      global.fetch(url)
+  function notifyProgress() {
+    if (!progressListeners.length) return;
+    var done = countSettled();
+    for (var i = 0; i < progressListeners.length; i++) {
+      try {
+        progressListeners[i](done, TOTAL_AUDIO_COUNT);
+      } catch (_) {}
+    }
+  }
+
+  function fetchOnce(url, timeoutMs) {
+    return new Promise(function (resolve, reject) {
+      var settled = false;
+      var controller = (typeof global.AbortController === 'function')
+        ? new global.AbortController()
+        : null;
+      var timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        if (controller) {
+          try { controller.abort(); } catch (_) {}
+        }
+        reject(new Error('Audio fetch timeout'));
+      }, timeoutMs);
+
+      var p;
+      try {
+        p = controller ? global.fetch(url, { signal: controller.signal }) : global.fetch(url);
+      } catch (err) {
+        clearTimeout(timer);
+        reject(err);
+        return;
+      }
+
+      Promise.resolve(p)
         .then(function (res) {
           if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : 0));
           return res.arrayBuffer();
         })
         .then(function (buf) {
-          fetchInFlight[key] = false;
-          rawBuffers[key] = buf;
-          if (ctx) decodeRaw(key, buf);
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve(buf);
         })
-        .catch(function () {
-          fetchInFlight[key] = false;
+        .catch(function (err) {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          reject(err);
         });
-    } catch (_) {
-      fetchInFlight[key] = false;
+    });
+  }
+
+  function fetchAsset(key, forceRetry) {
+    if (decodedBuffers[key] || rawBuffers[key]) {
+      if (ctx && rawBuffers[key] && !decodedBuffers[key]) {
+        decodeRaw(key, rawBuffers[key]);
+      }
+      return Promise.resolve(true);
     }
+    if (!forceRetry && fetchPromises[key]) {
+      return fetchPromises[key];
+    }
+    if (typeof global.fetch !== 'function') {
+      failedMap[key] = true;
+      notifyProgress();
+      return Promise.resolve(false);
+    }
+
+    var url = AUDIO_FILES[key];
+    if (!url) {
+      failedMap[key] = true;
+      notifyProgress();
+      return Promise.resolve(false);
+    }
+
+    delete failedMap[key];
+    var retryUrl = url + (url.indexOf('?') === -1 ? '?retry=1' : '&retry=1');
+
+    var p = fetchOnce(url, FETCH_TIMEOUT_MS)
+      .catch(function () {
+        return new Promise(function (resolve) {
+          setTimeout(resolve, 120);
+        }).then(function () {
+          return fetchOnce(retryUrl, FETCH_TIMEOUT_MS);
+        });
+      })
+      .then(function (buf) {
+        rawBuffers[key] = buf;
+        delete failedMap[key];
+        if (ctx) decodeRaw(key, buf);
+        notifyProgress();
+        return true;
+      })
+      .catch(function () {
+        failedMap[key] = true;
+        delete fetchPromises[key];
+        notifyProgress();
+        return false;
+      });
+
+    fetchPromises[key] = p;
+    return p;
+  }
+
+  function buildPreloadStats() {
+    var failed = [];
+    for (var i = 0; i < AUDIO_KEYS.length; i++) {
+      var k = AUDIO_KEYS[i];
+      if (!rawBuffers[k] && !decodedBuffers[k]) {
+        failed.push(k);
+      }
+    }
+    var loaded = TOTAL_AUDIO_COUNT - failed.length;
+    var ready = preloadFinished || loaded === TOTAL_AUDIO_COUNT;
+    return {
+      ok: failed.length === 0,
+      loaded: loaded,
+      total: TOTAL_AUDIO_COUNT,
+      ready: ready,
+      failed: failed
+    };
+  }
+
+  function runPreloadAll(onProgress, forceRetry) {
+    prefetchStarted = true;
+    var listener = (typeof onProgress === 'function') ? onProgress : null;
+
+    if (forceRetry) {
+      preloadPromise = null;
+      preloadFinished = false;
+      for (var r = 0; r < AUDIO_KEYS.length; r++) {
+        var rk = AUDIO_KEYS[r];
+        if (!rawBuffers[rk] && !decodedBuffers[rk]) {
+          delete failedMap[rk];
+          delete fetchPromises[rk];
+        }
+      }
+    }
+
+    if (listener) {
+      progressListeners.push(listener);
+      // Report any already-settled entries immediately so UI bar reflects real progress
+      var alreadyDone = countSettled();
+      if (alreadyDone > 0) {
+        try { listener(alreadyDone, TOTAL_AUDIO_COUNT); } catch (_) {}
+      }
+    }
+
+    if (preloadPromise) {
+      return preloadPromise.then(function (res) {
+        if (listener) {
+          var idx = progressListeners.indexOf(listener);
+          if (idx !== -1) progressListeners.splice(idx, 1);
+          try { listener(TOTAL_AUDIO_COUNT, TOTAL_AUDIO_COUNT); } catch (_) {}
+        }
+        return res;
+      });
+    }
+
+    var tasks = [];
+    for (var i = 0; i < AUDIO_KEYS.length; i++) {
+      tasks.push(fetchAsset(AUDIO_KEYS[i], Boolean(forceRetry)));
+    }
+
+    preloadPromise = Promise.all(tasks).then(function () {
+      preloadFinished = true;
+      var stats = buildPreloadStats();
+      notifyProgress();
+      progressListeners = [];
+      return stats;
+    });
+
+    return preloadPromise;
   }
 
   function prefetchAll() {
-    prefetchStarted = true;
-    var keys = Object.keys(AUDIO_FILES);
-    for (var i = 0; i < keys.length; i++) {
-      fetchAsset(keys[i]);
-    }
+    runPreloadAll(null, false);
   }
 
   function decodeCached() {
     if (!ctx) return;
-    var keys = Object.keys(AUDIO_FILES);
-    for (var i = 0; i < keys.length; i++) {
-      var k = keys[i];
+    for (var i = 0; i < AUDIO_KEYS.length; i++) {
+      var k = AUDIO_KEYS[i];
       if (!decodedBuffers[k]) {
         if (rawBuffers[k]) {
           decodeRaw(k, rawBuffers[k]);
         } else {
-          fetchAsset(k);
+          fetchAsset(k, false);
         }
       }
     }
@@ -355,6 +521,20 @@
   }
 
   var AudioEngine = {
+    preloadAll: function (onProgress, forceRetry) {
+      return runPreloadAll(onProgress, Boolean(forceRetry));
+    },
+
+    getPreloadStats: function () {
+      var stats = buildPreloadStats();
+      return {
+        loaded: stats.loaded,
+        total: stats.total,
+        ready: stats.ready,
+        failed: stats.failed
+      };
+    },
+
     init: function () {
       try {
         if (!ctx) {

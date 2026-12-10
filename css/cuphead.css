@@ -1,6 +1,6 @@
 /* ==========================================================================
    Sky Gravity Boss - 1930s Cuphead / Inkwell Theater Mobile-First Stylesheet
-   Ergonomic Virtual Thumbstick + 3-Button Thumb Arc + Unobstructed 16:9 Stage
+   60FPS GPU-Composited UI + Preloader Gate + Portrait / Landscape / Force-Rotate
    ========================================================================== */
 
 :root {
@@ -19,6 +19,8 @@
   --cyan-deep: #0284c7;
   --parry-pink: #ff5ea8;
   --parry-core: #ffd6ea;
+  --ready-green: #16a34a;
+  --ready-green-dark: #166534;
   --theater-bg: #160d0a;
   --theater-glow: #301a12;
 
@@ -175,33 +177,34 @@ canvas#gameCanvas {
   letter-spacing: 0.04em;
   line-height: 1;
   white-space: nowrap;
-  transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .hp-badge.hp-low {
   background: var(--vermilion);
   color: var(--parchment);
-  animation: hpLowPulse 0.65s ease-in-out infinite;
+  box-shadow: var(--ink-shadow-sm), 0 0 10px rgba(239, 68, 68, 0.85);
+  will-change: transform;
+  animation: gpuPulseScale 0.65s ease-in-out infinite;
 }
 
-@keyframes hpLowPulse {
+/* Pure GPU-composited transform-only pulse (0 box-shadow repaint!) */
+@keyframes gpuPulseScale {
   0%, 100% {
     transform: scale(1);
-    box-shadow: var(--ink-shadow-sm), 0 0 0 0 rgba(220, 38, 38, 0.7);
   }
   50% {
-    transform: scale(1.06);
-    box-shadow: var(--ink-shadow-sm), 0 0 12px 2px rgba(239, 68, 68, 0.9);
+    transform: scale(1.07);
   }
 }
 
-/* Cuphead 5-Card Super Meter */
+/* Cuphead 5-Card Super Meter (GPU scaleY zero-reflow fills!) */
 .cards-meter {
   display: inline-flex;
   align-items: flex-end;
   gap: 3px;
   padding: 2px 4px;
-  background: rgba(20, 13, 10, 0.74);
+  background: rgba(20, 13, 10, 0.78);
   border: var(--ink-border-sm);
   border-radius: 6px;
   box-shadow: var(--ink-shadow-sm);
@@ -216,17 +219,17 @@ canvas#gameCanvas {
   border: 1.5px solid var(--ink);
   overflow: hidden;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease;
 }
 
 .card-slot .card-fill {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 0%;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform-origin: bottom center;
+  transform: scaleY(0);
   background: linear-gradient(180deg, #7dd3fc 0%, var(--cyan) 100%);
-  transition: height 0.08s linear;
 }
 
 .card-slot.full {
@@ -241,7 +244,7 @@ canvas#gameCanvas {
 }
 
 .card-slot.full .card-fill {
-  height: 100% !important;
+  transform: scaleY(1) !important;
   background: linear-gradient(180deg, var(--gold-bright) 0%, var(--gold) 58%, #e59a16 100%);
 }
 
@@ -260,20 +263,12 @@ canvas#gameCanvas {
 
 .cards-meter.super-ready {
   border-color: var(--gold);
-  animation: superCardsPulse 0.7s ease-in-out infinite;
+  box-shadow: var(--ink-shadow-sm), 0 0 14px rgba(245, 184, 46, 0.85);
 }
 
 .cards-meter.super-ready .card-slot.full {
+  will-change: transform;
   animation: cardBounce 0.7s ease-in-out infinite;
-}
-
-@keyframes superCardsPulse {
-  0%, 100% {
-    box-shadow: var(--ink-shadow-sm), 0 0 8px rgba(245, 184, 46, 0.65);
-  }
-  50% {
-    box-shadow: var(--ink-shadow-sm), 0 0 18px rgba(253, 230, 138, 0.95);
-  }
 }
 
 @keyframes cardBounce {
@@ -292,7 +287,7 @@ canvas#gameCanvas {
   padding: 2px 8px;
   width: fit-content;
   border-radius: 5px;
-  background: rgba(20, 13, 10, 0.76);
+  background: rgba(20, 13, 10, 0.8);
   border: 1.5px solid rgba(246, 234, 212, 0.35);
   font-size: 11px;
   font-weight: 700;
@@ -314,8 +309,8 @@ canvas#gameCanvas {
 /* Center: Vintage Boss Medallion & HP Bar (ZERO CSS filter on #hudAvatar) */
 .boss-bar-wrap {
   flex: 1;
-  max-width: 390px;
-  min-width: 140px;
+  max-width: 360px;
+  min-width: 130px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -400,14 +395,16 @@ canvas#gameCanvas {
   box-shadow: inset 0 2px 2px rgba(0, 0, 0, 0.45);
 }
 
+/* GPU scaleX zero-reflow Boss HP Bar */
 .hp-fill {
   position: relative;
   z-index: 1;
   width: 100%;
   height: 100%;
   border-radius: 999px;
+  transform-origin: left center;
+  transform: scaleX(1);
   background: linear-gradient(180deg, #f87171 0%, var(--vermilion) 45%, #b91c1c 100%);
-  transition: width 0.12s linear;
 }
 
 .boss-phase-ticks {
@@ -434,7 +431,7 @@ canvas#gameCanvas {
   left: 66.66%;
 }
 
-/* Right: Smart Aim Pill + Vintage Ink Utility Buttons */
+/* Right: Smart Aim Pill + Force Rotate + Utility Buttons */
 .hud-actions {
   display: flex;
   align-items: center;
@@ -449,7 +446,7 @@ canvas#gameCanvas {
   justify-content: center;
   gap: 4px;
   height: 32px;
-  padding: 0 10px;
+  padding: 0 9px;
   border-radius: 999px;
   background: var(--parchment-mid);
   color: var(--ink-soft);
@@ -462,7 +459,7 @@ canvas#gameCanvas {
   line-height: 1;
   cursor: pointer;
   white-space: nowrap;
-  transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.12s ease;
+  transition: transform 0.08s ease, background-color 0.12s ease;
 }
 
 .hud-pill-btn .auto-dot {
@@ -487,7 +484,6 @@ canvas#gameCanvas {
 
 .hud-pill-btn:active {
   transform: translate(2px, 2px);
-  box-shadow: 0 0 0 var(--ink);
 }
 
 .icon-btn {
@@ -502,18 +498,22 @@ canvas#gameCanvas {
   border: var(--ink-border-sm);
   box-shadow: var(--ink-shadow-sm);
   cursor: pointer;
-  transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.12s ease;
+  transition: transform 0.08s ease, background-color 0.12s ease;
+}
+
+.icon-btn.active {
+  background: var(--gold);
+  color: var(--ink);
 }
 
 .icon-btn:active {
   transform: translate(2px, 2px);
-  box-shadow: 0 0 0 var(--ink);
   background: var(--gold);
 }
 
 .icon-btn svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   pointer-events: none;
 }
 
@@ -600,7 +600,7 @@ canvas#gameCanvas {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at 50% 45%, rgba(246, 234, 212, 0.28) 0%, rgba(20, 13, 10, 0.52) 100%);
+  background: radial-gradient(circle at 50% 45%, rgba(246, 234, 212, 0.28) 0%, rgba(20, 13, 10, 0.56) 100%);
   border: 2.5px solid var(--ink);
   box-shadow:
     inset 0 0 0 2px rgba(245, 184, 46, 0.45),
@@ -752,7 +752,7 @@ canvas#gameCanvas {
   cursor: pointer;
   touch-action: none;
   opacity: 0.78;
-  transition: transform 0.07s ease, box-shadow 0.07s ease, background-color 0.1s ease, opacity 0.12s ease, filter 0.1s ease;
+  transition: transform 0.07s ease, background-color 0.1s ease, opacity 0.12s ease;
 }
 
 .ctrl-btn svg {
@@ -772,7 +772,6 @@ canvas#gameCanvas {
 .ctrl-btn:active {
   opacity: 1;
   transform: translate(2px, 3px) scale(0.95);
-  box-shadow: 1px 1px 0 var(--ink);
 }
 
 /* EX / Super Button: arced cleanly ABOVE #btnJump near right edge */
@@ -844,7 +843,9 @@ canvas#gameCanvas {
   opacity: 1;
   background: linear-gradient(180deg, var(--gold-bright) 0%, var(--gold) 65%, #e59a16 100%);
   border-color: var(--ink);
-  animation: superBtnPulse 0.65s ease-in-out infinite;
+  box-shadow: 3px 4px 0 var(--ink), 0 0 16px rgba(245, 184, 46, 0.9);
+  will-change: transform;
+  animation: gpuPulseScale 0.65s ease-in-out infinite;
 }
 
 .ctrl-ex.super-ready svg {
@@ -854,17 +855,6 @@ canvas#gameCanvas {
 .ctrl-ex.super-ready .ex-card-badge {
   background: var(--vermilion);
   color: var(--parchment);
-}
-
-@keyframes superBtnPulse {
-  0%, 100% {
-    transform: scale(1);
-    box-shadow: 3px 4px 0 var(--ink), 0 0 12px rgba(245, 184, 46, 0.85);
-  }
-  50% {
-    transform: scale(1.07);
-    box-shadow: 3px 4px 0 var(--ink), 0 0 22px rgba(253, 230, 138, 1);
-  }
 }
 
 /* Smoke Bomb Dash: arced to bottom-left of #btnJump with --cd-pct radial wipe */
@@ -937,41 +927,32 @@ canvas#gameCanvas {
   margin-top: 1px;
 }
 
-/* Live Cuphead Parry-Range Cue (.parry-cue) */
+/* Live Cuphead Parry-Range Cue (.parry-cue): GPU transform-only pulse! */
 .ctrl-jump.parry-cue {
   opacity: 1;
   background: linear-gradient(180deg, var(--parry-core) 0%, var(--parry-pink) 100%);
   border-color: var(--ink);
   color: var(--ink);
-  animation: parryCuePulse 0.45s ease-in-out infinite;
-}
-
-@keyframes parryCuePulse {
-  0%, 100% {
-    transform: scale(1);
-    box-shadow: 3px 4px 0 var(--ink), 0 0 12px 2px rgba(255, 94, 168, 0.85);
-  }
-  50% {
-    transform: scale(1.08);
-    box-shadow: 3px 4px 0 var(--ink), 0 0 24px 6px rgba(255, 94, 168, 1);
-  }
+  box-shadow: 3px 4px 0 var(--ink), 0 0 18px 3px rgba(255, 94, 168, 0.92);
+  will-change: transform;
+  animation: gpuPulseScale 0.45s ease-in-out infinite;
 }
 
 .ctrl-jump.parry-flash {
   opacity: 1;
   background: linear-gradient(180deg, #ffffff 0%, var(--parry-pink) 100%);
   color: var(--ink);
+  box-shadow: 3px 4px 0 var(--ink), 0 0 22px 5px rgba(255, 94, 168, 0.96);
+  will-change: transform;
   animation: parryButtonFlash 0.34s ease-out;
 }
 
 @keyframes parryButtonFlash {
   0% {
     transform: scale(1.14);
-    box-shadow: 3px 4px 0 var(--ink), 0 0 26px 8px rgba(255, 94, 168, 0.98);
   }
   100% {
     transform: scale(1);
-    box-shadow: 3px 4px 0 var(--ink), 0 0 0 0 rgba(255, 94, 168, 0);
   }
 }
 
@@ -1026,7 +1007,7 @@ canvas#gameCanvas {
   }
 
   .boss-bar-wrap {
-    max-width: 310px;
+    max-width: 300px;
     padding: 3px 8px 3px 4px;
     gap: 6px;
   }
@@ -1085,324 +1066,7 @@ canvas#gameCanvas {
 }
 
 /* ==========================================================================
-   Portrait Phone Layout (390x844):
-   Top HUD cleanly ABOVE 16:9 Stage (ZERO stage overlap!) + Full Handheld Deck
-   ========================================================================== */
-
-@media (orientation: portrait) {
-  .viewport {
-    justify-content: flex-start;
-    align-items: stretch;
-    padding: 0;
-  }
-
-  /* Clean Full-Width Vintage Cuphead Top Bar ABOVE .stage */
-  .hud {
-    position: static;
-    transform: none;
-    width: 100%;
-    display: grid;
-    grid-template-columns: 1fr auto;
-    grid-template-areas:
-      "vitals actions"
-      "boss boss";
-    align-items: center;
-    gap: 7px 8px;
-    padding: max(10px, env(safe-area-inset-top)) 12px 9px;
-    background: linear-gradient(180deg, #2b1811 0%, #1c100b 100%);
-    border-bottom: 3px solid var(--ink);
-    box-shadow: inset 0 -1px 0 rgba(245, 184, 46, 0.35);
-    pointer-events: auto;
-    flex-shrink: 0;
-  }
-
-  .hud-left {
-    grid-area: vitals;
-    gap: 4px;
-  }
-
-  .hud-vitals {
-    gap: 6px;
-  }
-
-  .hp-badge {
-    min-width: 50px;
-    height: 26px;
-    padding: 0 8px;
-    font-size: 12.5px;
-  }
-
-  .cards-meter {
-    gap: 3px;
-    padding: 2px 4px;
-  }
-
-  .card-slot {
-    width: 13px;
-    height: 20px;
-  }
-
-  .stats-row {
-    font-size: 10.5px;
-    padding: 1px 7px;
-    gap: 8px;
-  }
-
-  .hud-actions {
-    grid-area: actions;
-    gap: 5px;
-    align-self: start;
-  }
-
-  .hud-pill-btn {
-    height: 34px;
-    padding: 0 10px;
-    font-size: 11px;
-  }
-
-  .icon-btn {
-    width: 34px;
-    height: 34px;
-  }
-
-  .icon-btn svg {
-    width: 16px;
-    height: 16px;
-  }
-
-  .boss-bar-wrap {
-    grid-area: boss;
-    max-width: none;
-    width: 100%;
-    padding: 4px 10px 4px 5px;
-    gap: 8px;
-  }
-
-  .boss-avatar {
-    width: 32px;
-    height: 32px;
-  }
-
-  .boss-header {
-    margin-bottom: 3px;
-  }
-
-  .boss-name {
-    font-size: 12px;
-  }
-
-  .phase-tag {
-    font-size: 9px;
-    padding: 2px 6px;
-  }
-
-  .hp-track {
-    height: 9px;
-  }
-
-  /* Strict 16:9 Stage: 100% unobstructed below top HUD */
-  .stage {
-    width: 100vw;
-    height: calc(100vw * 9 / 16);
-    border-radius: 0;
-    border-left: 0;
-    border-right: 0;
-    border-top: 0;
-    border-bottom: 3px solid var(--ink);
-    box-shadow: 0 2px 0 var(--gold-deep);
-  }
-
-  /* Skill toast near top of unobstructed stage */
-  .skill-toast {
-    top: 10px;
-    font-size: 11px;
-    padding: 3px 12px;
-  }
-
-  /* Full Ergonomic Lower Cuphead Handheld Deck filling remaining height */
-  .touch-deck {
-    position: static;
-    flex: 1;
-    min-height: 250px;
-    width: 100%;
-    padding: 12px 14px max(22px, env(safe-area-inset-bottom));
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: space-between;
-    pointer-events: auto;
-    background-color: var(--parchment);
-    background-image:
-      radial-gradient(rgba(20, 13, 10, 0.065) 1px, transparent 1px),
-      linear-gradient(180deg, #f3e4c6 0%, #e4cda0 100%);
-    background-size: 10px 10px, 100% 100%;
-    border-top: 3px solid var(--ink);
-    box-shadow: inset 0 4px 0 rgba(255, 250, 240, 0.7);
-  }
-
-  .deck-tip {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    padding: 4px 12px;
-    border-radius: 999px;
-    background: rgba(20, 13, 10, 0.08);
-    border: 1.5px solid rgba(20, 13, 10, 0.32);
-    font-size: 11px;
-    font-weight: 800;
-    color: var(--ink-soft);
-    letter-spacing: 0.02em;
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
-
-  .deck-tip-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--vermilion);
-    border: 1px solid var(--ink);
-    flex-shrink: 0;
-  }
-
-  .deck-controls {
-    flex: 1;
-    width: 100%;
-    max-width: 396px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 8px 2px clamp(8px, 4dvh, 42px);
-    pointer-events: auto;
-  }
-
-  /* Spacious Portrait Thumbstick */
-  .joystick-zone {
-    width: 160px;
-    height: 160px;
-    opacity: 1;
-  }
-
-  .joystick-base {
-    width: 126px;
-    height: 126px;
-    background: radial-gradient(circle at 50% 45%, var(--parchment) 0%, var(--parchment-deep) 100%);
-    border: 3px solid var(--ink);
-    box-shadow:
-      inset 0 4px 8px rgba(20, 13, 10, 0.25),
-      0 4px 0 var(--ink);
-  }
-
-  .joystick-base::before {
-    inset: 18px;
-    border-color: rgba(20, 13, 10, 0.26);
-  }
-
-  .joy-tick {
-    min-width: 22px;
-    height: 22px;
-    font-size: 10px;
-    background: var(--parchment);
-    color: var(--ink-soft);
-    border: 2px solid var(--ink);
-  }
-
-  .joy-left { left: -11px; }
-  .joy-right { right: -11px; }
-  .joy-up { top: -11px; }
-  .joy-down { bottom: -11px; }
-
-  .joystick-knob {
-    width: 52px;
-    height: 52px;
-    border-width: 3px;
-  }
-
-  /* Ergonomic Portrait 3-Button Thumb Arc */
-  .action-zone {
-    width: 164px;
-    height: 158px;
-  }
-
-  .ctrl-btn {
-    opacity: 1;
-  }
-
-  .ctrl-ex {
-    right: 6px;
-    top: 4px;
-    width: 58px;
-    height: 58px;
-    opacity: 0.58;
-  }
-
-  .ctrl-ex svg {
-    width: 17px;
-    height: 17px;
-  }
-
-  .ctrl-ex #exLabel {
-    font-size: 10.5px;
-  }
-
-  .ctrl-ex.ex-ready,
-  .ctrl-ex.super-ready {
-    opacity: 1;
-  }
-
-  .ctrl-dash {
-    left: 2px;
-    bottom: 8px;
-    width: 62px;
-    height: 62px;
-  }
-
-  .ctrl-dash svg {
-    width: 21px;
-    height: 21px;
-  }
-
-  .ctrl-dash .ctrl-label {
-    font-size: 10.5px;
-  }
-
-  .ctrl-jump {
-    right: 2px;
-    bottom: 2px;
-    width: 76px;
-    height: 76px;
-    opacity: 1;
-  }
-
-  .ctrl-jump svg {
-    width: 26px;
-    height: 26px;
-  }
-
-  .ctrl-jump .ctrl-label {
-    font-size: 11px;
-  }
-}
-
-@media (orientation: portrait) and (max-height: 680px) {
-  .hud {
-    padding: max(6px, env(safe-area-inset-top)) 10px 6px;
-    gap: 5px 8px;
-  }
-
-  .touch-deck {
-    padding: 8px 12px max(12px, env(safe-area-inset-bottom));
-  }
-
-  .deck-controls {
-    padding: 4px 0 6px;
-  }
-}
-
-/* ==========================================================================
-   Full-Viewport Cuphead Parchment Overlays (position: fixed; inset: 0)
-   Safe in BOTH 390x844 Portrait and 844x390 Landscape!
+   Full-Viewport Cuphead Parchment Overlays (Zero blur readbacks for 60FPS!)
    ========================================================================== */
 
 .overlay {
@@ -1413,7 +1077,7 @@ canvas#gameCanvas {
   align-items: center;
   justify-content: center;
   padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-  background: radial-gradient(circle at 50% 45%, rgba(28, 15, 11, 0.72) 0%, rgba(12, 7, 5, 0.88) 100%);
+  background: radial-gradient(circle at 50% 45%, rgba(28, 15, 11, 0.78) 0%, rgba(12, 7, 5, 0.92) 100%);
   transition: opacity 0.18s ease, visibility 0.18s ease;
 }
 
@@ -1424,13 +1088,13 @@ canvas#gameCanvas {
   pointer-events: none;
 }
 
-/* Base 1930s Inked Parchment Card */
+/* Base 1930s Inked Parchment Card (uses % sizing so rotated mode works seamlessly!) */
 .card-parchment {
   position: relative;
-  width: min(400px, 94vw);
-  max-height: calc(100dvh - 20px);
+  width: min(400px, 94%);
+  max-height: 100%;
   overflow-y: auto;
-  padding: 18px 20px;
+  padding: 16px 18px;
   border-radius: 16px;
   background-color: var(--parchment);
   background-image:
@@ -1463,6 +1127,7 @@ canvas#gameCanvas {
   font-size: 11px;
   font-weight: 900;
   letter-spacing: 0.1em;
+  white-space: nowrap;
 }
 
 .card-ribbon.ribbon-gold {
@@ -1473,6 +1138,55 @@ canvas#gameCanvas {
 .card-ribbon.ribbon-ink {
   background: var(--ink);
   color: var(--gold-bright);
+}
+
+/* Start Top Bar: Ribbon + Portrait-only Force-Rotate Pill */
+.start-top-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.start-top-bar .card-ribbon {
+  margin-bottom: 0;
+}
+
+.start-rotate-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--parchment-mid);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: var(--ink-shadow-sm);
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.08s ease, background-color 0.12s ease;
+}
+
+.start-rotate-btn svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.start-rotate-btn.active {
+  background: var(--gold);
+  color: var(--ink);
+}
+
+.start-rotate-btn:active {
+  transform: translate(1px, 1px);
 }
 
 /* Vintage Ink Buttons inside Overlays (>=44px touch targets) */
@@ -1491,7 +1205,7 @@ canvas#gameCanvas {
   font-weight: 900;
   letter-spacing: 0.06em;
   cursor: pointer;
-  transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.12s ease;
+  transition: transform 0.08s ease, background-color 0.12s ease, opacity 0.15s ease;
   white-space: nowrap;
 }
 
@@ -1501,9 +1215,8 @@ canvas#gameCanvas {
   flex-shrink: 0;
 }
 
-.ink-btn:active {
+.ink-btn:active:not(:disabled) {
   transform: translate(3px, 3px);
-  box-shadow: 1px 1px 0 var(--ink);
 }
 
 .ink-btn-primary {
@@ -1526,6 +1239,134 @@ canvas#gameCanvas {
   color: var(--ink);
 }
 
+/* Disabled Start CTA while Preloading */
+#btnStart:disabled {
+  background: linear-gradient(180deg, #dfd2b9 0%, #c8b38c 100%);
+  color: #5c4636;
+  border-color: #5c4636;
+  box-shadow: 2px 2px 0 rgba(20, 13, 10, 0.45);
+  opacity: 0.78;
+  cursor: not-allowed;
+}
+
+#btnStart:disabled svg {
+  opacity: 0.45;
+}
+
+#startOverlay.assets-ready #btnStart:not(:disabled) {
+  background: linear-gradient(180deg, var(--gold-bright) 0%, var(--gold) 100%);
+  color: var(--ink);
+  border-color: var(--ink);
+  box-shadow: var(--ink-shadow);
+  opacity: 1;
+}
+
+/* --------------------------------------------------------------------------
+   Full-Asset Film-Reel Preloader Strip (#preloadBox)
+   -------------------------------------------------------------------------- */
+
+.preload-box {
+  width: 100%;
+  padding: 6px 10px 7px;
+  border-radius: 9px;
+  background: rgba(20, 13, 10, 0.08);
+  border: 1.5px solid var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.preload-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--ink-soft);
+  line-height: 1.2;
+}
+
+#preloadText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+#preloadPct {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--vermilion-dark);
+  flex-shrink: 0;
+}
+
+.preload-track {
+  position: relative;
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: #2b1d17;
+  border: 1.5px solid var(--ink);
+  overflow: hidden;
+}
+
+.preload-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, var(--cyan) 0%, var(--gold) 100%);
+}
+
+.preload-box.done {
+  padding: 5px 10px;
+  background: rgba(22, 163, 74, 0.14);
+  border-color: var(--ready-green-dark);
+  gap: 4px;
+}
+
+.preload-box.done #preloadText {
+  color: var(--ready-green-dark);
+}
+
+.preload-box.done #preloadPct {
+  color: var(--ready-green-dark);
+}
+
+.preload-box.done .preload-track {
+  height: 4px;
+  border-width: 1px;
+}
+
+.preload-box.done .preload-fill {
+  transform: scaleX(1);
+  background: linear-gradient(90deg, var(--ready-green) 0%, var(--gold) 100%);
+}
+
+.retry-load-btn {
+  align-self: center;
+  margin-top: 2px;
+  padding: 5px 14px;
+  min-height: 32px;
+  border-radius: 999px;
+  background: var(--vermilion);
+  color: var(--parchment);
+  border: 2px solid var(--ink);
+  box-shadow: var(--ink-shadow-sm);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.retry-load-btn:active {
+  transform: translate(1px, 1px);
+}
+
 /* --------------------------------------------------------------------------
    1. Start Contract Overlay (#startOverlay)
    -------------------------------------------------------------------------- */
@@ -1533,7 +1374,7 @@ canvas#gameCanvas {
 .start-layout {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .start-hero {
@@ -1552,8 +1393,8 @@ canvas#gameCanvas {
 
 /* ZERO CSS filter on #startAvatar */
 .medallion-avatar {
-  width: 62px;
-  height: 62px;
+  width: 60px;
+  height: 60px;
   border-radius: 50%;
   object-fit: cover;
   border: var(--ink-border);
@@ -1597,7 +1438,7 @@ canvas#gameCanvas {
 .start-controls {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .diff-row {
@@ -1611,14 +1452,14 @@ canvas#gameCanvas {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 46px;
-  padding: 7px 10px;
+  min-height: 44px;
+  padding: 6px 10px;
   border-radius: 10px;
   background: var(--parchment-mid);
   border: var(--ink-border-sm);
   box-shadow: var(--ink-shadow-sm);
   cursor: pointer;
-  transition: transform 0.08s ease, background-color 0.12s ease, box-shadow 0.08s ease;
+  transition: transform 0.08s ease, background-color 0.12s ease;
 }
 
 .diff-btn .diff-title {
@@ -1650,7 +1491,6 @@ canvas#gameCanvas {
 
 .diff-btn:active {
   transform: translate(1px, 1px);
-  box-shadow: 1px 1px 0 var(--ink);
 }
 
 .mechanic-tags {
@@ -1664,7 +1504,7 @@ canvas#gameCanvas {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: 5px 6px;
+  padding: 4px 6px;
   border-radius: 7px;
   background: rgba(255, 255, 255, 0.55);
   border: 1.5px solid var(--ink);
@@ -1682,26 +1522,15 @@ canvas#gameCanvas {
   flex-shrink: 0;
 }
 
-.mech-dot.dot-amber {
-  background: #f59e0b;
-}
-
-.mech-dot.dot-cyan {
-  background: var(--cyan);
-}
-
-.mech-dot.dot-pink {
-  background: var(--parry-pink);
-}
-
-.mech-dot.dot-gold {
-  background: var(--gold);
-}
+.mech-dot.dot-amber { background: #f59e0b; }
+.mech-dot.dot-cyan { background: var(--cyan); }
+.mech-dot.dot-pink { background: var(--parry-pink); }
+.mech-dot.dot-gold { background: var(--gold); }
 
 .start-cta {
   width: 100%;
-  padding: 11px 20px;
-  font-size: 16px;
+  padding: 10px 20px;
+  font-size: 15.5px;
 }
 
 /* --------------------------------------------------------------------------
@@ -1709,7 +1538,7 @@ canvas#gameCanvas {
    -------------------------------------------------------------------------- */
 
 .pause-card {
-  width: min(360px, 90vw);
+  width: min(360px, 90%);
 }
 
 .pause-title {
@@ -1748,7 +1577,7 @@ canvas#gameCanvas {
    -------------------------------------------------------------------------- */
 
 .death-card {
-  width: min(420px, 94vw);
+  width: min(420px, 94%);
 }
 
 .death-top {
@@ -1797,7 +1626,6 @@ canvas#gameCanvas {
   color: var(--vermilion-dark);
 }
 
-/* Cuphead Iconic Boss Progress Track */
 .progress-section {
   padding: 12px 14px 10px;
   margin-bottom: 14px;
@@ -1935,7 +1763,7 @@ canvas#gameCanvas {
    -------------------------------------------------------------------------- */
 
 .victory-card {
-  width: min(420px, 94vw);
+  width: min(420px, 94%);
 }
 
 .victory-header {
@@ -2098,9 +1926,8 @@ canvas#gameCanvas {
   }
 
   .card-parchment {
-    padding: 12px 18px;
+    padding: 11px 16px;
     border-radius: 14px;
-    max-height: calc(100dvh - 16px);
   }
 
   .card-ribbon {
@@ -2115,19 +1942,23 @@ canvas#gameCanvas {
 
   /* Start Contract -> Crisp 2-column horizontal vintage playbill */
   .start-card {
-    width: min(700px, 92vw);
+    width: min(710px, 94%);
   }
 
   .start-layout {
     display: grid;
-    grid-template-columns: 0.96fr 1.12fr;
-    gap: 16px;
+    grid-template-columns: 0.94fr 1.14fr;
+    gap: 14px;
     align-items: center;
   }
 
   .start-hero {
     align-items: flex-start;
-    gap: 8px;
+    gap: 7px;
+  }
+
+  .start-top-bar {
+    justify-content: flex-start;
   }
 
   .start-header-row {
@@ -2136,8 +1967,8 @@ canvas#gameCanvas {
   }
 
   .medallion-avatar {
-    width: 54px;
-    height: 54px;
+    width: 52px;
+    height: 52px;
   }
 
   .start-titles h1 {
@@ -2151,12 +1982,12 @@ canvas#gameCanvas {
   }
 
   .start-controls {
-    gap: 8px;
+    gap: 6px;
   }
 
   .diff-btn {
-    min-height: 44px;
-    padding: 5px 8px;
+    min-height: 42px;
+    padding: 4px 8px;
   }
 
   .diff-btn .diff-title {
@@ -2164,18 +1995,31 @@ canvas#gameCanvas {
   }
 
   .mech-tag {
-    padding: 4px 5px;
+    padding: 3px 5px;
     font-size: 10px;
   }
 
+  .preload-box {
+    padding: 5px 8px;
+    gap: 4px;
+  }
+
+  .preload-header {
+    font-size: 10px;
+  }
+
+  .preload-track {
+    height: 6px;
+  }
+
   .start-cta {
-    padding: 9px 16px;
+    padding: 8px 16px;
     font-size: 14px;
   }
 
-  /* Pause Overlay -> Compact 2-column controls */
+  /* Pause Overlay */
   .pause-card {
-    width: min(500px, 88vw);
+    width: min(500px, 88%);
   }
 
   .pause-title {
@@ -2192,9 +2036,9 @@ canvas#gameCanvas {
     font-size: 13px;
   }
 
-  /* Death Card -> Wide horizontal layout fitting comfortably inside 390px */
+  /* Death Card */
   .death-card {
-    width: min(620px, 92vw);
+    width: min(620px, 92%);
   }
 
   .death-top {
@@ -2240,9 +2084,9 @@ canvas#gameCanvas {
     font-size: 13px;
   }
 
-  /* Victory Scorecard -> 2-column Cuphead tally & stamp */
+  /* Victory Scorecard */
   .victory-card {
-    width: min(670px, 92vw);
+    width: min(670px, 92%);
   }
 
   .victory-header {
@@ -2295,5 +2139,497 @@ canvas#gameCanvas {
     width: 56px;
     height: 56px;
     font-size: 26px;
+  }
+}
+
+/* ==========================================================================
+   Portrait Phone Layout (390x844) + Forced-Landscape 90deg Mode!
+   ========================================================================== */
+
+@media (orientation: portrait) {
+  .start-rotate-btn {
+    display: inline-flex;
+  }
+
+  .start-top-bar {
+    justify-content: space-between;
+  }
+
+  /* ---------- Normal Portrait Handheld Mode ---------- */
+  body:not(.force-landscape) .viewport {
+    justify-content: flex-start;
+    align-items: stretch;
+    padding: 0;
+  }
+
+  body:not(.force-landscape) .hud {
+    position: static;
+    transform: none;
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "vitals actions"
+      "boss boss";
+    align-items: center;
+    gap: 7px 6px;
+    padding: max(10px, env(safe-area-inset-top)) 10px 9px;
+    background: linear-gradient(180deg, #2b1811 0%, #1c100b 100%);
+    border-bottom: 3px solid var(--ink);
+    box-shadow: inset 0 -1px 0 rgba(245, 184, 46, 0.35);
+    pointer-events: auto;
+    flex-shrink: 0;
+  }
+
+  body:not(.force-landscape) .hud-left {
+    grid-area: vitals;
+    gap: 4px;
+  }
+
+  body:not(.force-landscape) .hud-vitals {
+    gap: 5px;
+  }
+
+  body:not(.force-landscape) .hp-badge {
+    min-width: 48px;
+    height: 25px;
+    padding: 0 7px;
+    font-size: 12px;
+  }
+
+  body:not(.force-landscape) .cards-meter {
+    gap: 2.5px;
+    padding: 2px 3.5px;
+  }
+
+  body:not(.force-landscape) .card-slot {
+    width: 12px;
+    height: 19px;
+  }
+
+  body:not(.force-landscape) .stats-row {
+    font-size: 10.5px;
+    padding: 1px 7px;
+    gap: 8px;
+  }
+
+  body:not(.force-landscape) .hud-actions {
+    grid-area: actions;
+    gap: 4px;
+    align-self: start;
+  }
+
+  body:not(.force-landscape) .hud-pill-btn {
+    height: 32px;
+    padding: 0 8px;
+    font-size: 10.5px;
+  }
+
+  body:not(.force-landscape) .icon-btn {
+    width: 32px;
+    height: 32px;
+  }
+
+  body:not(.force-landscape) .icon-btn svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  body:not(.force-landscape) .boss-bar-wrap {
+    grid-area: boss;
+    max-width: none;
+    width: 100%;
+    padding: 4px 10px 4px 5px;
+    gap: 8px;
+  }
+
+  body:not(.force-landscape) .boss-avatar {
+    width: 32px;
+    height: 32px;
+  }
+
+  body:not(.force-landscape) .boss-header {
+    margin-bottom: 3px;
+  }
+
+  body:not(.force-landscape) .boss-name {
+    font-size: 12px;
+  }
+
+  body:not(.force-landscape) .phase-tag {
+    font-size: 9px;
+    padding: 2px 6px;
+  }
+
+  body:not(.force-landscape) .hp-track {
+    height: 9px;
+  }
+
+  body:not(.force-landscape) .stage {
+    width: 100vw;
+    height: calc(100vw * 9 / 16);
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+    border-top: 0;
+    border-bottom: 3px solid var(--ink);
+    box-shadow: 0 2px 0 var(--gold-deep);
+  }
+
+  body:not(.force-landscape) .skill-toast {
+    top: 10px;
+    font-size: 11px;
+    padding: 3px 12px;
+  }
+
+  body:not(.force-landscape) .touch-deck {
+    position: static;
+    flex: 1;
+    min-height: 250px;
+    width: 100%;
+    padding: 12px 14px max(22px, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: auto;
+    background-color: var(--parchment);
+    background-image:
+      radial-gradient(rgba(20, 13, 10, 0.065) 1px, transparent 1px),
+      linear-gradient(180deg, #f3e4c6 0%, #e4cda0 100%);
+    background-size: 10px 10px, 100% 100%;
+    border-top: 3px solid var(--ink);
+    box-shadow: inset 0 4px 0 rgba(255, 250, 240, 0.7);
+  }
+
+  body:not(.force-landscape) .deck-tip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(20, 13, 10, 0.08);
+    border: 1.5px solid rgba(20, 13, 10, 0.32);
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--ink-soft);
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  body:not(.force-landscape) .deck-tip-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--vermilion);
+    border: 1px solid var(--ink);
+    flex-shrink: 0;
+  }
+
+  body:not(.force-landscape) .deck-controls {
+    flex: 1;
+    width: 100%;
+    max-width: 396px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 2px clamp(8px, 4dvh, 42px);
+    pointer-events: auto;
+  }
+
+  body:not(.force-landscape) .joystick-zone {
+    width: 160px;
+    height: 160px;
+    opacity: 1;
+  }
+
+  body:not(.force-landscape) .joystick-base {
+    width: 126px;
+    height: 126px;
+    background: radial-gradient(circle at 50% 45%, var(--parchment) 0%, var(--parchment-deep) 100%);
+    border: 3px solid var(--ink);
+    box-shadow:
+      inset 0 4px 8px rgba(20, 13, 10, 0.25),
+      0 4px 0 var(--ink);
+  }
+
+  body:not(.force-landscape) .joystick-base::before {
+    inset: 18px;
+    border-color: rgba(20, 13, 10, 0.26);
+  }
+
+  body:not(.force-landscape) .joy-tick {
+    min-width: 22px;
+    height: 22px;
+    font-size: 10px;
+    background: var(--parchment);
+    color: var(--ink-soft);
+    border: 2px solid var(--ink);
+  }
+
+  body:not(.force-landscape) .joy-left { left: -11px; }
+  body:not(.force-landscape) .joy-right { right: -11px; }
+  body:not(.force-landscape) .joy-up { top: -11px; }
+  body:not(.force-landscape) .joy-down { bottom: -11px; }
+
+  body:not(.force-landscape) .joystick-knob {
+    width: 52px;
+    height: 52px;
+    border-width: 3px;
+  }
+
+  body:not(.force-landscape) .action-zone {
+    width: 164px;
+    height: 158px;
+  }
+
+  body:not(.force-landscape) .ctrl-btn {
+    opacity: 1;
+  }
+
+  body:not(.force-landscape) .ctrl-ex {
+    right: 6px;
+    top: 4px;
+    width: 58px;
+    height: 58px;
+    opacity: 0.58;
+  }
+
+  body:not(.force-landscape) .ctrl-ex svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  body:not(.force-landscape) .ctrl-ex #exLabel {
+    font-size: 10.5px;
+  }
+
+  body:not(.force-landscape) .ctrl-ex.ex-ready,
+  body:not(.force-landscape) .ctrl-ex.super-ready {
+    opacity: 1;
+  }
+
+  body:not(.force-landscape) .ctrl-dash {
+    left: 2px;
+    bottom: 8px;
+    width: 62px;
+    height: 62px;
+  }
+
+  body:not(.force-landscape) .ctrl-dash svg {
+    width: 21px;
+    height: 21px;
+  }
+
+  body:not(.force-landscape) .ctrl-dash .ctrl-label {
+    font-size: 10.5px;
+  }
+
+  body:not(.force-landscape) .ctrl-jump {
+    right: 2px;
+    bottom: 2px;
+    width: 76px;
+    height: 76px;
+    opacity: 1;
+  }
+
+  body:not(.force-landscape) .ctrl-jump svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  body:not(.force-landscape) .ctrl-jump .ctrl-label {
+    font-size: 11px;
+  }
+
+  /* ---------- CSS 90deg Forced-Landscape Mode (body.force-landscape) ----------
+     Rotates .viewport 90deg CW cleanly on portrait phones (never double-rotates
+     in real landscape because this block is scoped to orientation: portrait!). */
+  body.force-landscape .viewport {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: 100dvh;
+    height: 100vw;
+    transform: translate(-50%, -50%) rotate(90deg);
+    transform-origin: center center;
+    justify-content: center;
+    align-items: center;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  body.force-landscape .stage {
+    width: min(100dvh, calc(100vw * 16 / 9));
+    height: min(100vw, calc(100dvh * 9 / 16));
+    border-radius: 0;
+    border-top: 0;
+    border-bottom: 0;
+    box-shadow: 0 0 0 2px var(--ink);
+  }
+
+  body.force-landscape .hud {
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(calc(100dvh - 12px), calc(100vw * 16 / 9 - 12px));
+    gap: 6px;
+  }
+
+  body.force-landscape .hud-left { gap: 2px; }
+  body.force-landscape .hud-vitals { gap: 4px; }
+
+  body.force-landscape .hp-badge {
+    min-width: 44px;
+    height: 22px;
+    font-size: 11px;
+    padding: 0 6px;
+    border-radius: 5px;
+  }
+
+  body.force-landscape .cards-meter {
+    gap: 2px;
+    padding: 2px 3px;
+  }
+
+  body.force-landscape .card-slot {
+    width: 10px;
+    height: 16px;
+  }
+
+  body.force-landscape .stats-row {
+    font-size: 9.5px;
+    padding: 1px 6px;
+    gap: 6px;
+  }
+
+  body.force-landscape .boss-bar-wrap {
+    max-width: 300px;
+    padding: 3px 8px 3px 4px;
+    gap: 6px;
+  }
+
+  body.force-landscape .boss-avatar {
+    width: 24px;
+    height: 24px;
+  }
+
+  body.force-landscape .boss-header { margin-bottom: 2px; }
+  body.force-landscape .boss-name { font-size: 10.5px; }
+  body.force-landscape .phase-tag { font-size: 8px; padding: 1px 5px; }
+  body.force-landscape .hp-track { height: 7px; }
+
+  body.force-landscape .hud-actions { gap: 4px; }
+  body.force-landscape .hud-pill-btn { height: 27px; padding: 0 8px; font-size: 10px; }
+  body.force-landscape .icon-btn { width: 27px; height: 27px; }
+  body.force-landscape .icon-btn svg { width: 13px; height: 13px; }
+
+  body.force-landscape .skill-toast {
+    top: 46px;
+    font-size: 11px;
+    padding: 3px 12px;
+  }
+
+  body.force-landscape .touch-deck {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 0 max(10px, env(safe-area-inset-bottom)) 8px max(10px, env(safe-area-inset-top));
+  }
+
+  /* Rotated Overlays match compact 2-column landscape layout cleanly */
+  body.force-landscape .overlay {
+    position: absolute;
+    inset: 0;
+    padding: 8px 16px;
+  }
+
+  body.force-landscape .card-parchment {
+    padding: 11px 16px;
+    border-radius: 14px;
+  }
+
+  body.force-landscape .card-ribbon {
+    margin-bottom: 6px;
+    padding: 2px 10px;
+    font-size: 10px;
+  }
+
+  body.force-landscape .start-card { width: min(710px, 94%); }
+
+  body.force-landscape .start-layout {
+    display: grid;
+    grid-template-columns: 0.94fr 1.14fr;
+    gap: 14px;
+    align-items: center;
+  }
+
+  body.force-landscape .start-hero { align-items: flex-start; gap: 7px; }
+  body.force-landscape .start-top-bar { justify-content: flex-start; }
+  body.force-landscape .start-header-row { justify-content: flex-start; gap: 10px; }
+  body.force-landscape .medallion-avatar { width: 52px; height: 52px; }
+  body.force-landscape .start-titles h1 { font-size: 20px; }
+  body.force-landscape .best-record-line { text-align: left; font-size: 10.5px; padding: 4px 8px; }
+  body.force-landscape .start-controls { gap: 6px; }
+  body.force-landscape .diff-btn { min-height: 42px; padding: 4px 8px; }
+  body.force-landscape .diff-btn .diff-title { font-size: 13px; }
+  body.force-landscape .mech-tag { padding: 3px 5px; font-size: 10px; }
+  body.force-landscape .preload-box { padding: 5px 8px; gap: 4px; }
+  body.force-landscape .preload-header { font-size: 10px; }
+  body.force-landscape .preload-track { height: 6px; }
+  body.force-landscape .start-cta { padding: 8px 16px; font-size: 14px; }
+
+  body.force-landscape .pause-card { width: min(500px, 88%); }
+  body.force-landscape .pause-title { font-size: 19px; margin-bottom: 10px; }
+  body.force-landscape .pause-actions { gap: 7px; }
+  body.force-landscape .pause-actions .ink-btn { padding: 8px 12px; font-size: 13px; }
+
+  body.force-landscape .death-card { width: min(620px, 92%); }
+  body.force-landscape .death-top { margin-bottom: 10px; gap: 10px; }
+  body.force-landscape .death-avatar { width: 54px; height: 54px; }
+  body.force-landscape .death-quote { padding: 7px 10px; font-size: 12px; }
+  body.force-landscape .death-sub { margin-top: 4px; font-size: 10.5px; }
+  body.force-landscape .progress-section { padding: 8px 14px 6px; margin-bottom: 10px; }
+  body.force-landscape .progress-header { margin-bottom: 10px; }
+  body.force-landscape .progress-track { padding-bottom: 22px; }
+  body.force-landscape .progress-player { width: 32px; height: 32px; }
+  body.force-landscape .overlay-btn-row .ink-btn { padding: 8px 14px; font-size: 13px; }
+
+  body.force-landscape .victory-card { width: min(670px, 92%); }
+  body.force-landscape .victory-header { gap: 8px; margin-bottom: 8px; }
+  body.force-landscape .victory-hero-medallion { width: 34px; height: 34px; padding: 2px; }
+  body.force-landscape .victory-title { font-size: 20px; }
+
+  body.force-landscape .victory-layout {
+    display: grid;
+    grid-template-columns: 1.15fr 0.95fr;
+    gap: 14px;
+    align-items: center;
+  }
+
+  body.force-landscape .score-ledger { gap: 4px; padding: 8px 10px; }
+  body.force-landscape .score-row { font-size: 12px; }
+  body.force-landscape .score-val { font-size: 13px; }
+  body.force-landscape .victory-right { gap: 10px; }
+  body.force-landscape .grade-box { padding: 6px 10px; gap: 10px; }
+  body.force-landscape .grade-stamp { width: 56px; height: 56px; font-size: 26px; }
+}
+
+@media (orientation: portrait) and (max-height: 680px) {
+  body:not(.force-landscape) .hud {
+    padding: max(6px, env(safe-area-inset-top)) 10px 6px;
+    gap: 5px 6px;
+  }
+
+  body:not(.force-landscape) .touch-deck {
+    padding: 8px 12px max(12px, env(safe-area-inset-bottom));
+  }
+
+  body:not(.force-landscape) .deck-controls {
+    padding: 4px 0 6px;
   }
 }

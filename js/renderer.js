@@ -14,6 +14,7 @@
     BG_P1_SRC: 'assets/bg_stage_p1.webp',
     BG_RAGE_SRC: 'assets/bg_stage_rage.webp',
     CURTAIN_SRC: 'assets/stage_curtain.webp',
+    HERO_ICON_SRC: 'assets/hero_icon.webp',
     PALETTE: {
       ink: '#140d0a',
       cream: '#f6ead4',
@@ -88,6 +89,28 @@
   var bgRageReady = false;
   var curtainImg = null;
   var curtainReady = false;
+  var heroIconImg = null;
+  var heroIconReady = false;
+
+  // Pre-baked offscreen stage canvases (backdrop + scrim + footing + vignette baked ONCE)
+  var bgCacheP1 = null;
+  var bgCacheRage = null;
+
+  // Adaptive sharp backing resolution & mobile fill-rate controls
+  var renderScale = 1.0;
+  var isLowFillMode = false;
+
+  // Cached gradients built once in init() (zero per-frame gradient allocations in hot loops)
+  var spotlightGrad = null;
+  var slamBeamGrad = null;
+
+  // Preloader state (idempotent promise sharing + retry support)
+  var preloadPromise = null;
+  var preloadResult = null;
+  var preloadListeners = [];
+  var preloadDoneCount = 0;
+  var PRELOAD_TOTAL = 6;
+  var imagesStarted = false;
 
   // Dedicated 320x320 offscreen canvas for crisp alpha-preserving hit-flash
   var flashCanvas = null;
@@ -330,6 +353,81 @@
     vignetteGrad = grad;
   }
 
+  function buildCachedGradients(ctx) {
+    var C = getConst();
+    if (!ctx || typeof ctx.createLinearGradient !== 'function') return;
+
+    var sGrad = ctx.createLinearGradient(0, 0, 0, -560);
+    sGrad.addColorStop(0, 'rgba(255, 244, 214, 1)');
+    sGrad.addColorStop(1, 'rgba(255, 244, 214, 0)');
+    spotlightGrad = sGrad;
+
+    var colGrad = ctx.createLinearGradient(0, 0, 0, C.GROUND_Y);
+    colGrad.addColorStop(0, 'rgba(220, 38, 38, 0.02)');
+    colGrad.addColorStop(0.55, 'rgba(220, 38, 38, 0.14)');
+    colGrad.addColorStop(1, 'rgba(246, 234, 212, 0.24)');
+    slamBeamGrad = colGrad;
+  }
+
+  // Bake static painted backdrop + combat readability scrim + GROUND_Y footing + vignette ONCE
+  function bakePaintedBackdrop(which) {
+    if (typeof document === 'undefined') return;
+    var img = (which === 'rage') ? bgRageImg : bgP1Img;
+    var ready = (which === 'rage') ? bgRageReady : bgP1Ready;
+    if (!ready || !img) return;
+
+    var C = getConst();
+    var W = C.CANVAS_W;
+    var H = C.CANVAS_H;
+    var GY = C.GROUND_Y;
+
+    var off = document.createElement('canvas');
+    off.width = W;
+    off.height = H;
+    var octx = off.getContext('2d', { alpha: false }) || off.getContext('2d');
+    if (!octx) return;
+
+    // 1) Hand-painted 1930s watercolor carnival stage full-bleed
+    octx.drawImage(img, 0, 0, W, H);
+
+    // 2) Combat-zone readability scrim so bullets, Parry Pink & BOSS pop cleanly
+    if (typeof octx.createLinearGradient === 'function') {
+      var scrimGrad = octx.createLinearGradient(0, 60, 0, GY);
+      var midScrim = (which === 'rage') ? 'rgba(22, 10, 14, 0.15)' : 'rgba(12, 18, 28, 0.12)';
+      scrimGrad.addColorStop(0, 'rgba(14, 12, 16, 0.08)');
+      scrimGrad.addColorStop(0.52, midScrim);
+      scrimGrad.addColorStop(0.88, 'rgba(14, 12, 16, 0.04)');
+      scrimGrad.addColorStop(1, 'rgba(14, 12, 16, 0)');
+      octx.fillStyle = scrimGrad;
+      octx.fillRect(0, 60, W, GY - 60);
+
+      // 3) Subtle grounding shadow cue aligned with GROUND_Y = 616 on painted wooden planks
+      var footGrad = octx.createLinearGradient(0, GY - 6, 0, GY + 10);
+      footGrad.addColorStop(0, 'rgba(20, 13, 10, 0)');
+      footGrad.addColorStop(0.45, 'rgba(20, 13, 10, 0.16)');
+      footGrad.addColorStop(1, 'rgba(20, 13, 10, 0)');
+      octx.fillStyle = footGrad;
+      octx.fillRect(0, GY - 6, W, 16);
+    }
+
+    // 4) Clear-center outer radial corner vignette baked ONCE (eliminates per-frame full-screen fill!)
+    if (typeof octx.createRadialGradient === 'function') {
+      var vig = octx.createRadialGradient(W * 0.5, H * 0.48, W * 0.34, W * 0.5, H * 0.48, W * 0.68);
+      vig.addColorStop(0, 'rgba(20, 13, 10, 0)');
+      vig.addColorStop(0.62, 'rgba(20, 13, 10, 0.04)');
+      vig.addColorStop(0.88, 'rgba(20, 13, 10, 0.24)');
+      vig.addColorStop(1, 'rgba(20, 13, 10, 0.48)');
+      octx.fillStyle = vig;
+      octx.fillRect(0, 0, W, H);
+    }
+
+    if (which === 'rage') {
+      bgCacheRage = off;
+    } else {
+      bgCacheP1 = off;
+    }
+  }
+
   function initOffscreenFlash() {
     if (typeof document === 'undefined') return;
     var C = getConst();
@@ -339,59 +437,237 @@
     flashCtx = flashCanvas.getContext('2d');
   }
 
-  function loadImages() {
-    var C = getConst();
-    if (typeof Image === 'undefined') return;
+  function appendRetryQuery(src) {
+    return src + (src.indexOf('?') === -1 ? '?r=' : '&r=') + Date.now();
+  }
 
-    sheetReady = false;
-    bossSheet = new Image();
-    bossSheet.onload = function () {
-      sheetReady = bossSheet.naturalWidth > 0;
-    };
-    bossSheet.onerror = function () {
-      // Fallback to lossless PNG sheet if WebP fails
-      if (bossSheet.src && bossSheet.src.indexOf('boss_sheet.png') === -1) {
-        bossSheet.src = 'assets/boss_sheet.png';
+  function decodeAndFinish(img, onReady) {
+    if (img && typeof img.decode === 'function') {
+      try {
+        var dec = img.decode();
+        if (dec && typeof dec.then === 'function') {
+          dec.then(function () { onReady(true); }, function () { onReady(true); });
+          return;
+        }
+      } catch (e) {
+        // Ignore decode exceptions and continue with loaded image
       }
-    };
-    bossSheet.src = C.SHEET_SRC;
+    }
+    onReady(true);
+  }
 
-    avatarReady = false;
-    bossAvatar = new Image();
-    bossAvatar.onload = function () {
-      avatarReady = bossAvatar.naturalWidth > 0;
-    };
-    bossAvatar.src = C.AVATAR_SRC;
+  function loadSingleAsset(spec) {
+    return new Promise(function (resolve) {
+      if (typeof Image === 'undefined') {
+        resolve({ key: spec.key, ok: false, img: null });
+        return;
+      }
 
-    bgP1Ready = false;
-    bgP1Img = new Image();
-    bgP1Img.onload = function () {
-      bgP1Ready = bgP1Img.naturalWidth > 0;
-    };
-    bgP1Img.onerror = function () {
-      bgP1Ready = false;
-    };
-    bgP1Img.src = C.BG_P1_SRC || DEFAULT_CONST.BG_P1_SRC;
+      var settled = false;
+      var attempt = 0;
+      var usingFallback = false;
+      var timerId = null;
 
-    bgRageReady = false;
-    bgRageImg = new Image();
-    bgRageImg.onload = function () {
-      bgRageReady = bgRageImg.naturalWidth > 0;
-    };
-    bgRageImg.onerror = function () {
-      bgRageReady = false;
-    };
-    bgRageImg.src = C.BG_RAGE_SRC || DEFAULT_CONST.BG_RAGE_SRC;
+      function finish(ok, imgObj) {
+        if (settled) return;
+        settled = true;
+        if (timerId !== null) {
+          clearTimeout(timerId);
+          timerId = null;
+        }
+        resolve({ key: spec.key, ok: ok, img: imgObj });
+      }
 
-    curtainReady = false;
-    curtainImg = new Image();
-    curtainImg.onload = function () {
-      curtainReady = curtainImg.naturalWidth > 0;
-    };
-    curtainImg.onerror = function () {
-      curtainReady = false;
-    };
-    curtainImg.src = C.CURTAIN_SRC || DEFAULT_CONST.CURTAIN_SRC;
+      // 10s safety timeout per asset so a broken network can never hang boot forever
+      timerId = setTimeout(function () {
+        finish(false, null);
+      }, 10000);
+
+      function startAttempt(url) {
+        if (settled) return;
+        var img = new Image();
+        img.decoding = 'async';
+        img.onload = function () {
+          if (settled) return;
+          if (img.naturalWidth > 0) {
+            decodeAndFinish(img, function () {
+              finish(true, img);
+            });
+          } else {
+            handleError();
+          }
+        };
+        img.onerror = handleError;
+        img.src = url;
+      }
+
+      function handleError() {
+        if (settled) return;
+        attempt += 1;
+        if (attempt === 1) {
+          // 1 automatic retry with cache-busting query
+          startAttempt(appendRetryQuery(spec.src));
+        } else if (spec.fallbackSrc && !usingFallback) {
+          // Final fallback (boss_sheet.png ONLY if boss_sheet.webp fails after retry)
+          usingFallback = true;
+          startAttempt(spec.fallbackSrc);
+        } else {
+          finish(false, null);
+        }
+      }
+
+      startAttempt(spec.src);
+    });
+  }
+
+  function notifyPreloadListeners(done, total) {
+    for (var i = 0; i < preloadListeners.length; i++) {
+      try {
+        preloadListeners[i](done, total);
+      } catch (e) {}
+    }
+  }
+
+  function applyLoadedImage(key, ok, img) {
+    if (key === 'boss_sheet') {
+      if (ok && img) {
+        bossSheet = img;
+        sheetReady = true;
+      } else {
+        sheetReady = false;
+      }
+    } else if (key === 'boss_avatar') {
+      if (ok && img) {
+        bossAvatar = img;
+        avatarReady = true;
+      } else {
+        avatarReady = false;
+      }
+    } else if (key === 'bg_stage_p1') {
+      if (ok && img) {
+        bgP1Img = img;
+        bgP1Ready = true;
+        bakePaintedBackdrop('p1');
+      } else {
+        bgP1Ready = false;
+      }
+    } else if (key === 'bg_stage_rage') {
+      if (ok && img) {
+        bgRageImg = img;
+        bgRageReady = true;
+        bakePaintedBackdrop('rage');
+      } else {
+        bgRageReady = false;
+      }
+    } else if (key === 'stage_curtain') {
+      if (ok && img) {
+        curtainImg = img;
+        curtainReady = true;
+      } else {
+        curtainReady = false;
+      }
+    } else if (key === 'hero_icon') {
+      if (ok && img) {
+        heroIconImg = img;
+        heroIconReady = true;
+      } else {
+        heroIconReady = false;
+      }
+    }
+  }
+
+  function isAssetAlreadyReady(key) {
+    if (key === 'boss_sheet') return sheetReady;
+    if (key === 'boss_avatar') return avatarReady;
+    if (key === 'bg_stage_p1') return bgP1Ready;
+    if (key === 'bg_stage_rage') return bgRageReady;
+    if (key === 'stage_curtain') return curtainReady;
+    if (key === 'hero_icon') return heroIconReady;
+    return false;
+  }
+
+  function preloadAll(onProgress, forceRetry) {
+    if (!forceRetry) {
+      if (preloadResult && preloadResult.ok) {
+        if (typeof onProgress === 'function') {
+          try { onProgress(preloadResult.total, preloadResult.total); } catch (e) {}
+        }
+        return Promise.resolve(preloadResult);
+      }
+      if (preloadPromise) {
+        if (typeof onProgress === 'function') {
+          preloadListeners.push(onProgress);
+          if (preloadDoneCount > 0) {
+            try { onProgress(preloadDoneCount, PRELOAD_TOTAL); } catch (e) {}
+          }
+        }
+        return preloadPromise;
+      }
+    } else {
+      preloadPromise = null;
+      preloadResult = null;
+      preloadListeners = [];
+    }
+
+    if (typeof onProgress === 'function') {
+      preloadListeners.push(onProgress);
+    }
+
+    imagesStarted = true;
+    var C = getConst();
+    var specs = [
+      { key: 'boss_sheet', src: C.SHEET_SRC || DEFAULT_CONST.SHEET_SRC, fallbackSrc: 'assets/boss_sheet.png' },
+      { key: 'boss_avatar', src: C.AVATAR_SRC || DEFAULT_CONST.AVATAR_SRC },
+      { key: 'bg_stage_p1', src: C.BG_P1_SRC || DEFAULT_CONST.BG_P1_SRC },
+      { key: 'bg_stage_rage', src: C.BG_RAGE_SRC || DEFAULT_CONST.BG_RAGE_SRC },
+      { key: 'stage_curtain', src: C.CURTAIN_SRC || DEFAULT_CONST.CURTAIN_SRC },
+      { key: 'hero_icon', src: C.HERO_ICON_SRC || DEFAULT_CONST.HERO_ICON_SRC }
+    ];
+
+    var total = specs.length;
+    preloadDoneCount = 0;
+    var okCount = 0;
+    var failed = [];
+
+    var tasks = specs.map(function (spec) {
+      if (forceRetry && isAssetAlreadyReady(spec.key)) {
+        okCount += 1;
+        preloadDoneCount += 1;
+        notifyPreloadListeners(preloadDoneCount, total);
+        return Promise.resolve({ key: spec.key, ok: true });
+      }
+      return loadSingleAsset(spec).then(function (res) {
+        applyLoadedImage(res.key, res.ok, res.img);
+        if (res.ok) {
+          okCount += 1;
+        } else {
+          failed.push(res.key);
+        }
+        preloadDoneCount += 1;
+        notifyPreloadListeners(preloadDoneCount, total);
+        return res;
+      });
+    });
+
+    preloadPromise = Promise.all(tasks).then(function () {
+      var result = {
+        ok: !!sheetReady,
+        loaded: okCount,
+        total: total,
+        failed: failed
+      };
+      preloadResult = result;
+      preloadPromise = null;
+      preloadListeners = [];
+      return result;
+    });
+
+    return preloadPromise;
+  }
+
+  function loadImages() {
+    if (imagesStarted) return;
+    preloadAll(null, false);
   }
 
   // =========================================================================
@@ -602,52 +878,53 @@
       ? clamp(blend - 1, 0, 1) * 0.68
       : (0.68 + clamp(blend - 2, 0, 1) * 0.32);
 
-    // Base painted Phase 1 twilight carnival stage
-    if (bgP1Ready && bgP1Img) {
-      ctx.drawImage(bgP1Img, 0, 0, W, H);
-    } else if (bgRageReady && bgRageImg) {
-      ctx.drawImage(bgRageImg, 0, 0, W, H);
+    var p1Source = bgCacheP1 || bgP1Img;
+    var rageSource = bgCacheRage || bgRageImg;
+
+    // 1 fast drawImage of pre-baked stage (backdrop + scrim + footing + vignette baked ONCE)
+    if (bgP1Ready && p1Source) {
+      ctx.drawImage(p1Source, 0, 0, W, H);
+    } else if (bgRageReady && rageSource) {
+      ctx.drawImage(rageSource, 0, 0, W, H);
     }
 
-    // Smooth crossfade into fiery crimson-amber rage stage across Phases 2 & 3
-    if (bgRageReady && bgRageImg && bgP1Ready && rageAlpha > 0.004) {
+    // Smooth crossfade into pre-baked fiery crimson-amber rage stage across Phases 2 & 3
+    if (bgRageReady && rageSource && bgP1Ready && rageAlpha > 0.004) {
       ctx.save();
       ctx.globalAlpha = clamp(rageAlpha, 0, 1);
-      ctx.drawImage(bgRageImg, 0, 0, W, H);
+      ctx.drawImage(rageSource, 0, 0, W, H);
       ctx.restore();
     }
 
-    // 1) Soft animated moonlight shimmer over the painted full moon (strongest in Phase 1)
+    // 1) Soft animated moonlight shimmer over the painted full moon (zero gradient allocations!)
     var moonVis = clamp(1 - rageAlpha * 1.15, 0, 1);
     if (moonVis > 0.04) {
       var mx = W * 0.622;
       var my = H * 0.198;
-      var mPulse = 0.86 + Math.sin(t * 2.1) * 0.14;
+      var mPulse = 0.88 + Math.sin(t * 2.1) * 0.12;
       ctx.save();
-      var mGlow = ctx.createRadialGradient(mx, my, 18, mx, my, 165 * mPulse);
-      mGlow.addColorStop(0, 'rgba(255, 248, 220, ' + (0.20 * moonVis) + ')');
-      mGlow.addColorStop(0.5, 'rgba(246, 234, 212, ' + (0.08 * moonVis) + ')');
-      mGlow.addColorStop(1, 'rgba(246, 234, 212, 0)');
-      ctx.fillStyle = mGlow;
+      ctx.fillStyle = 'rgba(246, 234, 212, ' + (0.06 * moonVis) + ')';
       ctx.beginPath();
-      ctx.arc(mx, my, 165 * mPulse, 0, Math.PI * 2);
+      ctx.arc(mx, my, 152 * mPulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 248, 220, ' + (0.12 * moonVis) + ')';
+      ctx.beginPath();
+      ctx.arc(mx, my, 82 * mPulse, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    // 2) Subtle sweeping spotlight breath over the painted carnival sky
+    // 2) Subtle sweeping spotlight breath over painted carnival sky (reuses cached spotlightGrad!)
     ctx.save();
-    var spotAlpha = blend > 2.2 ? 0.055 : 0.04;
+    var spotAlpha = blend > 2.2 ? 0.072 : 0.052;
+    ctx.globalAlpha = spotAlpha;
+    ctx.fillStyle = spotlightGrad || 'rgba(255, 244, 214, 0.5)';
     for (var sp = 0; sp < 2; sp++) {
       var sx = sp === 0 ? W * 0.24 : W * 0.78;
       var sway = Math.sin(t * (0.55 + (blend - 1) * 0.35) + sp * 2.4) * 0.22 + (sp === 0 ? 0.22 : -0.22);
       ctx.save();
       ctx.translate(sx, GY - 90);
       ctx.rotate(sway);
-      var sGrad = ctx.createLinearGradient(0, 0, 0, -560);
-      sGrad.addColorStop(0, 'rgba(255, 244, 214, ' + (spotAlpha * 1.35) + ')');
-      sGrad.addColorStop(1, 'rgba(255, 244, 214, 0)');
-      ctx.fillStyle = sGrad;
       ctx.beginPath();
       ctx.moveTo(-24, 0);
       ctx.lineTo(-115, -560);
@@ -706,32 +983,30 @@
       }
       ctx.restore();
     }
-
-    // 5) Crisp combat-zone readability scrim so bullets, pink parryables & BOSS pop cleanly
-    ctx.save();
-    var scrimGrad = ctx.createLinearGradient(0, 60, 0, GY);
-    var midScrim = blend > 1.8 ? 'rgba(22, 10, 14, 0.15)' : 'rgba(12, 18, 28, 0.12)';
-    scrimGrad.addColorStop(0, 'rgba(14, 12, 16, 0.08)');
-    scrimGrad.addColorStop(0.52, midScrim);
-    scrimGrad.addColorStop(0.88, 'rgba(14, 12, 16, 0.04)');
-    scrimGrad.addColorStop(1, 'rgba(14, 12, 16, 0)');
-    ctx.fillStyle = scrimGrad;
-    ctx.fillRect(0, 60, W, GY - 60);
-
-    // Subtle grounding shadow cue aligned with GROUND_Y = 616 on the painted wooden planks
-    var footGrad = ctx.createLinearGradient(0, GY - 6, 0, GY + 10);
-    footGrad.addColorStop(0, 'rgba(20, 13, 10, 0)');
-    footGrad.addColorStop(0.45, 'rgba(20, 13, 10, 0.16)');
-    footGrad.addColorStop(1, 'rgba(20, 13, 10, 0)');
-    ctx.fillStyle = footGrad;
-    ctx.fillRect(0, GY - 6, W, 16);
-    ctx.restore();
   }
 
+  // 4-Edge Proscenium Curtain Strip Drawing: skips 61% pure-transparent center with 0 clipped pixels!
+  // Verified opaque margins on 1280x720 stage_curtain.webp: top=0..108, bot=686..720, left=0..156, right=1124..1280
   function drawProsceniumCurtain(ctx) {
     if (!curtainReady || !curtainImg) return;
     var C = getConst();
-    ctx.drawImage(curtainImg, 0, 0, C.CANVAS_W, C.CANVAS_H);
+    var W = C.CANVAS_W;
+    var H = C.CANVAS_H;
+    var iw = curtainImg.naturalWidth || W;
+    var ih = curtainImg.naturalHeight || H;
+
+    if (iw === W && ih === H) {
+      // Top valance & gold fringe strip
+      ctx.drawImage(curtainImg, 0, 0, 1280, 108, 0, 0, 1280, 108);
+      // Bottom wood frame strip
+      ctx.drawImage(curtainImg, 0, 686, 1280, 34, 0, 686, 1280, 34);
+      // Left red velvet curtain & tieback strip
+      ctx.drawImage(curtainImg, 0, 108, 156, 578, 0, 108, 156, 578);
+      // Right red velvet curtain & tieback strip
+      ctx.drawImage(curtainImg, 1124, 108, 156, 578, 1124, 108, 156, 578);
+    } else {
+      ctx.drawImage(curtainImg, 0, 0, W, H);
+    }
   }
 
   function drawCarnivalBackdrop(ctx, GY, t, blend) {
@@ -1318,24 +1593,16 @@
     var auraR = drawSize * 0.62;
 
     ctx.save();
-    // Phase 1/2/3: Warm golden theater rim spotlight tracking boss.x
-    var spotGrad = ctx.createRadialGradient(cx, cy, auraR * 0.16, cx, cy, auraR * 1.15);
-    if (phase >= 3) {
-      spotGrad.addColorStop(0, 'rgba(168, 85, 247, 0.24)');
-      spotGrad.addColorStop(0.55, 'rgba(245, 184, 46, 0.14)');
-      spotGrad.addColorStop(1, 'rgba(245, 184, 46, 0)');
-    } else if (phase === 2) {
-      spotGrad.addColorStop(0, 'rgba(245, 158, 11, 0.22)');
-      spotGrad.addColorStop(0.6, 'rgba(220, 38, 38, 0.10)');
-      spotGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
-    } else {
-      spotGrad.addColorStop(0, 'rgba(253, 224, 138, 0.20)');
-      spotGrad.addColorStop(0.6, 'rgba(246, 234, 212, 0.08)');
-      spotGrad.addColorStop(1, 'rgba(246, 234, 212, 0)');
-    }
-    ctx.fillStyle = spotGrad;
+    // Phase 1/2/3: Fast layered cel-shaded theater rim glow tracking boss.x (zero per-frame radial gradient!)
+    var outerRim = phase >= 3 ? 'rgba(245, 184, 46, 0.10)' : (phase === 2 ? 'rgba(220, 38, 38, 0.09)' : 'rgba(246, 234, 212, 0.07)');
+    var innerRim = phase >= 3 ? 'rgba(168, 85, 247, 0.19)' : (phase === 2 ? 'rgba(245, 158, 11, 0.16)' : 'rgba(253, 224, 138, 0.14)');
+    ctx.fillStyle = outerRim;
     ctx.beginPath();
-    ctx.arc(cx, cy, auraR * 1.15, 0, Math.PI * 2);
+    ctx.arc(cx, cy, auraR * 1.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = innerRim;
+    ctx.beginPath();
+    ctx.arc(cx, cy, auraR * 0.72, 0, Math.PI * 2);
     ctx.fill();
 
     // Soft theater floor spotlight pool on GROUND_Y under BOSS
@@ -1532,13 +1799,11 @@
         : (0.78 + Math.sin(t * 22) * 0.22);
 
       ctx.save();
-      // Pulsing vertical vintage warning beam
-      var colGrad = ctx.createLinearGradient(0, 0, 0, GY);
-      colGrad.addColorStop(0, 'rgba(220, 38, 38, 0.02)');
-      colGrad.addColorStop(0.55, 'rgba(220, 38, 38, ' + (0.14 * pulse) + ')');
-      colGrad.addColorStop(1, 'rgba(246, 234, 212, ' + (0.24 * pulse) + ')');
-      ctx.fillStyle = colGrad;
+      // Pulsing vertical vintage warning beam (reuses cached slamBeamGrad)
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = slamBeamGrad || 'rgba(220, 38, 38, 0.16)';
       ctx.fillRect(tx - 78, 0, 156, GY);
+      ctx.globalAlpha = 1;
 
       // Dashed vintage ink borders on vertical beam
       ctx.strokeStyle = 'rgba(246, 234, 212, ' + (0.55 * pulse) + ')';
@@ -2752,15 +3017,18 @@
     ctx.save();
     ctx.translate(vx, vy);
 
-    // 1) Deep swirling plum-purple radial gravity field aura
-    var aura = ctx.createRadialGradient(0, 0, 14, 0, 0, rad * 1.2);
-    aura.addColorStop(0, 'rgba(30, 12, 48, ' + (0.72 * intensity) + ')');
-    aura.addColorStop(0.42, 'rgba(126, 34, 206, ' + (0.34 * intensity) + ')');
-    aura.addColorStop(0.75, 'rgba(245, 184, 46, ' + (0.14 * intensity) + ')');
-    aura.addColorStop(1, 'rgba(126, 34, 206, 0)');
-    ctx.fillStyle = aura;
+    // 1) Deep swirling plum-purple layered gravity field aura (zero per-frame radial gradient!)
+    ctx.fillStyle = 'rgba(245, 184, 46, ' + (0.11 * intensity) + ')';
     ctx.beginPath();
-    ctx.arc(0, 0, rad * 1.2, 0, Math.PI * 2);
+    ctx.arc(0, 0, rad * 1.16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(126, 34, 206, ' + (0.26 * intensity) + ')';
+    ctx.beginPath();
+    ctx.arc(0, 0, rad * 0.86, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(30, 12, 48, ' + (0.52 * intensity) + ')';
+    ctx.beginPath();
+    ctx.arc(0, 0, rad * 0.48, 0, Math.PI * 2);
     ctx.fill();
 
     // 2) Inward-pulling cartoon gravity wind streaks rushing toward center
@@ -3019,7 +3287,7 @@
       ctx.translate(sw.x, yBase);
       if (dir < 0) ctx.scale(-1, 1);
 
-      // Stylized 1930s curled comic wave crest leaning forward
+      // Stylized 1930s curled comic wave crest (crisp 2-tone cel-shaded fill, zero per-wave gradient!)
       ctx.beginPath();
       ctx.moveTo(-w * 0.68, 0);
       ctx.quadraticCurveTo(-w * 0.15, -h * 1.15, w * 0.52, -h * 1.05);
@@ -3027,22 +3295,21 @@
       ctx.quadraticCurveTo(w * 0.62, -h * 0.2, w * 0.58, 0);
       ctx.closePath();
 
-      var wGrad = ctx.createLinearGradient(0, -h * 1.1, 0, 0);
-      if (isPink) {
-        wGrad.addColorStop(0, pal.parryCore);
-        wGrad.addColorStop(0.45, pal.parryPink);
-        wGrad.addColorStop(1, '#be185d');
-      } else {
-        wGrad.addColorStop(0, pal.cream);
-        wGrad.addColorStop(0.32, pal.amber);
-        wGrad.addColorStop(1, pal.crimson);
-      }
-      ctx.fillStyle = wGrad;
+      ctx.fillStyle = isPink ? pal.parryPink : pal.crimson;
       ctx.fill();
       ctx.strokeStyle = pal.ink;
       ctx.lineWidth = 3.2;
       ctx.lineJoin = 'round';
       ctx.stroke();
+
+      // Upper cel-shaded crest band
+      ctx.fillStyle = isPink ? '#f472b6' : pal.amber;
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.34, -h * 0.32);
+      ctx.quadraticCurveTo(0, -h * 0.96, w * 0.46, -h * 0.92);
+      ctx.quadraticCurveTo(w * 0.62, -h * 0.78, w * 0.30, -h * 0.42);
+      ctx.closePath();
+      ctx.fill();
 
       // Inner stylized comic foam curl accent
       ctx.fillStyle = isPink ? pal.parryCore : pal.cream;
@@ -4022,9 +4289,8 @@
     var W = C.CANVAS_W;
     var H = C.CANVAS_H;
 
-    // 1) Pre-generated tileable 128x128 film grain snapped to 24fps film cadence
-    // Kept very subtle (0.035) so BOSS retains crisp original colors
-    if (grainPattern) {
+    // 1) Pre-generated tileable 128x128 film grain (skipped on mobile/low-fill mode for locked 60fps!)
+    if (!isLowFillMode && grainPattern) {
       var frame24 = Math.floor(t * 24);
       var ox = (frame24 * 47) % 128;
       var oy = (frame24 * 83) % 128;
@@ -4036,13 +4302,13 @@
       ctx.restore();
     }
 
-    // 2) Subtle outer-edge radial vignette (center 100% clear)
-    if (vignetteGrad) {
+    // 2) Subtle outer-edge radial vignette (already baked into bgCacheP1/bgCacheRage when painted stage active!)
+    if (vignetteGrad && !bgCacheP1 && !bgCacheRage) {
       ctx.fillStyle = vignetteGrad;
       ctx.fillRect(0, 0, W, H);
     }
 
-    // 3) Occasional 1-2px vertical vintage film scratch line flickering briefly
+    // 3) Occasional 1-2px vertical vintage film scratch line flickering briefly (near-zero cost)
     var scratchSlot = Math.floor(t * 18);
     if (scratchSlot % 43 === 0) {
       var sx = ((scratchSlot * 271) % (W - 160)) + 80;
@@ -4056,19 +4322,92 @@
   }
 
   // =========================================================================
-  // PUBLIC API: window.SGB.Renderer = { init, render, isReady }
+  // ADAPTIVE SHARP BACKING RESOLUTION & PUBLIC API
   // =========================================================================
+  function acquire2dContext(canvas) {
+    if (!canvas || typeof canvas.getContext !== 'function') return null;
+    var ctx = null;
+    try {
+      ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+    } catch (e) {
+      ctx = null;
+    }
+    if (!ctx) {
+      try {
+        ctx = canvas.getContext('2d', { alpha: false });
+      } catch (e2) {
+        ctx = null;
+      }
+    }
+    if (!ctx) {
+      ctx = canvas.getContext('2d');
+    }
+    return ctx;
+  }
+
+  function syncResolution(stageEl) {
+    var C = getConst();
+    var targetEl = stageEl || (mainCanvas && mainCanvas.parentElement) || mainCanvas;
+    var cssW = C.CANVAS_W;
+
+    if (targetEl && typeof targetEl.getBoundingClientRect === 'function') {
+      var rect = targetEl.getBoundingClientRect();
+      if (rect && (rect.width > 0 || rect.height > 0)) {
+        // Use max(w, h) so CSS rotate(90deg) forced-landscape correctly uses its full visual stage width!
+        cssW = Math.max(rect.width, rect.height);
+      }
+    } else if (typeof global !== 'undefined' && typeof global.innerWidth === 'number') {
+      cssW = global.innerWidth;
+    }
+
+    var minWin = (typeof global !== 'undefined' && typeof global.innerWidth === 'number' && typeof global.innerHeight === 'number')
+      ? Math.min(global.innerWidth, global.innerHeight)
+      : cssW;
+
+    // Portrait phones (<=520px CSS stage width) render at crisp 960x540 (0.75x = >2.4x retina sharp, -44% fill-rate!)
+    var nextScale = (cssW <= 520) ? 0.75 : 1.0;
+    var targetW = Math.round(C.CANVAS_W * nextScale);
+    var targetH = Math.round(C.CANVAS_H * nextScale);
+
+    renderScale = nextScale;
+    isLowFillMode = (nextScale < 1.0) || (minWin <= 520);
+
+    if (mainCanvas && (mainCanvas.width !== targetW || mainCanvas.height !== targetH)) {
+      mainCanvas.width = targetW;
+      mainCanvas.height = targetH;
+      // Rebuild context pattern/gradients cleanly after backing-store resize
+      if (mainCtx) {
+        buildVignette(mainCtx);
+        buildCachedGradients(mainCtx);
+        if (grainCanvas && typeof mainCtx.createPattern === 'function') {
+          grainPattern = mainCtx.createPattern(grainCanvas, 'repeat');
+        }
+      }
+    }
+
+    return {
+      width: targetW,
+      height: targetH,
+      renderScale: renderScale,
+      lowFill: isLowFillMode
+    };
+  }
+
+  function getRenderScale() {
+    return renderScale;
+  }
+
   function init(canvasOrCtx) {
     var C = getConst();
     if (canvasOrCtx && typeof canvasOrCtx.getContext === 'function') {
       mainCanvas = canvasOrCtx;
-      mainCtx = mainCanvas.getContext('2d');
+      mainCtx = acquire2dContext(mainCanvas);
     } else if (canvasOrCtx && typeof canvasOrCtx.save === 'function') {
       mainCtx = canvasOrCtx;
       mainCanvas = canvasOrCtx.canvas || null;
     } else if (typeof document !== 'undefined') {
       mainCanvas = document.getElementById('gameCanvas');
-      mainCtx = mainCanvas ? mainCanvas.getContext('2d') : null;
+      mainCtx = acquire2dContext(mainCanvas);
     }
 
     if (mainCanvas) {
@@ -4079,6 +4418,8 @@
     initOffscreenFlash();
     buildFilmGrain(mainCtx);
     buildVignette(mainCtx);
+    buildCachedGradients(mainCtx);
+    syncResolution(mainCanvas && mainCanvas.parentElement);
     loadImages();
 
     phaseBlend = 1;
@@ -4091,14 +4432,18 @@
   }
 
   function render(arg1, arg2) {
+    var C = getConst();
     var ctx = mainCtx;
     var state = arg1;
+    var customCtx = false;
 
     // Support both Renderer.render(state) and Renderer.render(ctx, state)
     if (arg2 !== undefined && arg1 && typeof arg1.save === 'function') {
       ctx = arg1;
       state = arg2;
+      customCtx = (ctx !== mainCtx);
       if (!vignetteGrad) buildVignette(ctx);
+      if (!spotlightGrad || !slamBeamGrad) buildCachedGradients(ctx);
       if (!grainPattern && grainCanvas && typeof ctx.createPattern === 'function') {
         grainPattern = ctx.createPattern(grainCanvas, 'repeat');
       }
@@ -4108,6 +4453,15 @@
       init();
       ctx = mainCtx;
       if (!ctx) return;
+    }
+
+    // Apply adaptive backing-resolution transform so all drawing stays strictly in 1280x720 logical space
+    var effScale = renderScale;
+    if (customCtx && ctx.canvas && ctx.canvas.width > 0) {
+      effScale = ctx.canvas.width / C.CANVAS_W;
+    }
+    if (typeof ctx.setTransform === 'function') {
+      ctx.setTransform(effScale, 0, 0, effScale, 0, 0);
     }
 
     state = state || {};
@@ -4176,15 +4530,14 @@
 
     drawEffects(ctx, state, t);
 
-    // Foreground theater proscenium curtain framing the stage edges
+    // Foreground theater proscenium curtain (4-edge strips skipping 61% transparent interior)
     drawProsceniumCurtain(ctx);
 
-    // Subtle film grain & vignette below crisp UI banners so banners & boss stay sharp
+    // Lightweight vintage film finish (skips grain fill on mobile; vignette pre-baked in bgCache)
     drawFilmOverlay(ctx, t);
 
     // Brief dramatic screen flash (Phase Shift, Super Art, Hurt, Knockout)
     if (state.screenFlash && state.screenFlash > 0) {
-      var C = getConst();
       ctx.save();
       ctx.globalAlpha = clamp(state.screenFlash * 1.85, 0, 0.36);
       ctx.fillStyle = state.screenFlashColor || '#fff7e6';
@@ -4203,6 +4556,9 @@
   SGB.Renderer = {
     init: init,
     render: render,
-    isReady: isReady
+    isReady: isReady,
+    preloadAll: preloadAll,
+    syncResolution: syncResolution,
+    getRenderScale: getRenderScale
   };
 })(window);

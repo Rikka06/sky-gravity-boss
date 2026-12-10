@@ -66,6 +66,35 @@
     ghostInk: '#1e3a5f'
   };
 
+  // Pre-allocated constants & scratch buffers to avoid per-frame GC churn on mobile
+  var EMPTY_OPTS = {};
+  var DASH_PARRY_RING = [16, 12];
+  var DASH_PARRY_BURST = [12, 10];
+  var DASH_EMPTY = [];
+  var EYE_SPECS_NORM = [
+    { cx: 0.6, cy: -1.4, rx: 6.8, ry: 10.6 },
+    { cx: 10.6, cy: -1.5, rx: 6.9, ry: 10.9 }
+  ];
+  var EYE_SPECS_HURT = [
+    { cx: 0.6, cy: -1.4, rx: 6.8, ry: 11.4 },
+    { cx: 10.6, cy: -1.5, rx: 6.9, ry: 11.6 }
+  ];
+  var MILK_DROP_SPECS = [
+    { dx: -10, baseY: -21, mul: 9, r: 2.8 },
+    { dx: 4, baseY: -24, mul: 12, r: 3.4 },
+    { dx: 14, baseY: -20, mul: 7, r: 2.5 }
+  ];
+  var SMOKE_DASH_PUFFS = [
+    { ox: -22, oy: 8, r: 16, col: ART.smokeBlue },
+    { ox: -18, oy: -12, r: 17, col: ART.smokeIce },
+    { ox: 18, oy: -11, r: 16, col: ART.smokeWhite },
+    { ox: 20, oy: 10, r: 15, col: ART.smokeBlue },
+    { ox: -2, oy: -18, r: 18, col: ART.smokeWhite },
+    { ox: -4, oy: 15, r: 17, col: ART.smokeIce },
+    { ox: 2, oy: 0, r: 23, col: ART.smokeWhite }
+  ];
+  var _aimBuf = { ax: 1, ay: 0, angle: 0, facing: 1 };
+
   function getConst() {
     return SGB.CONST || FALLBACK_CONST;
   }
@@ -93,7 +122,11 @@
   function getAimVector(p) {
     var facing = (p && p.facing < 0) ? -1 : 1;
     if (p && p.ducking) {
-      return { ax: facing, ay: 0, angle: facing > 0 ? 0 : Math.PI, facing: facing };
+      _aimBuf.ax = facing;
+      _aimBuf.ay = 0;
+      _aimBuf.angle = facing > 0 ? 0 : Math.PI;
+      _aimBuf.facing = facing;
+      return _aimBuf;
     }
     var ax = (p && typeof p.aimX === 'number') ? p.aimX : facing;
     var ay = (p && typeof p.aimY === 'number') ? p.aimY : 0;
@@ -105,7 +138,11 @@
       ax /= len;
       ay /= len;
     }
-    return { ax: ax, ay: ay, angle: Math.atan2(ay, ax), facing: facing };
+    _aimBuf.ax = ax;
+    _aimBuf.ay = ay;
+    _aimBuf.angle = Math.atan2(ay, ax);
+    _aimBuf.facing = facing;
+    return _aimBuf;
   }
 
   // =========================================================================
@@ -335,9 +372,54 @@
     ctx.restore();
   }
 
+  // Module-level reusable silhouette path tracers (zero per-frame closures)
+  function traceShortsPath(ctx, swTop, swBot, syTop, syBot) {
+    ctx.beginPath();
+    ctx.moveTo(-swTop, syTop);
+    ctx.quadraticCurveTo(0, syTop + 2.4, swTop, syTop);
+    ctx.quadraticCurveTo(swBot + 1.0, (syTop + syBot) * 0.52, swBot - 0.6, syBot);
+    ctx.quadraticCurveTo(7.5, syBot + 2.0, 1.5, syBot - 1.2);
+    ctx.quadraticCurveTo(0, syBot - 3.0, -1.5, syBot - 1.2);
+    ctx.quadraticCurveTo(-7.5, syBot + 2.0, -swBot + 0.6, syBot);
+    ctx.quadraticCurveTo(-swBot - 1.0, (syTop + syBot) * 0.52, -swTop, syTop);
+    ctx.closePath();
+  }
+
+  function traceFingerGunPath(ctx) {
+    ctx.beginPath();
+    ctx.moveTo(-4.2, -4.2);
+    // Cocked-up thumb hammer
+    ctx.bezierCurveTo(-3.2, -10.8, 0.8, -12.8, 2.8, -11.5);
+    ctx.bezierCurveTo(4.6, -10.4, 4.0, -6.4, 3.2, -4.4);
+    // Extended straight pointing index finger barrel reaching x = +17
+    ctx.lineTo(14.0, -4.4);
+    ctx.bezierCurveTo(17.8, -4.4, 18.0, 0.6, 14.0, 0.8);
+    ctx.lineTo(4.2, 1.2);
+    ctx.quadraticCurveTo(1.0, 6.8, -4.2, 4.8);
+    ctx.closePath();
+  }
+
+  function traceExMouth(ctx) {
+    ctx.beginPath();
+    ctx.moveTo(-2.0, 8.8);
+    ctx.quadraticCurveTo(6.0, 7.8, 13.6, 8.8);
+    ctx.quadraticCurveTo(13.0, 16.4, 5.8, 16.6);
+    ctx.quadraticCurveTo(-1.4, 16.2, -2.0, 8.8);
+    ctx.closePath();
+  }
+
+  function traceGrinMouth(ctx) {
+    ctx.beginPath();
+    ctx.moveTo(-2.4, 9.2);
+    ctx.quadraticCurveTo(5.8, 11.8, 13.6, 8.6);
+    ctx.quadraticCurveTo(11.6, 15.6, 5.4, 15.8);
+    ctx.quadraticCurveTo(-0.8, 15.2, -2.4, 9.2);
+    ctx.closePath();
+  }
+
   // Sleek black rubber-hose torso + authentic bright crimson-red Cuphead shorts
   function drawTorsoAndShorts(ctx, hipX, hipY, facing, opts) {
-    opts = opts || {};
+    opts = opts || EMPTY_OPTS;
     var shortsLift = opts.shortsLift || 0;
     var crouch = !!opts.crouch;
     var archBack = opts.archBack || 0;
@@ -381,23 +463,11 @@
     ctx.fill();
 
     // Main vibrant crimson shorts silhouette
-    function traceShortsPath() {
-      ctx.beginPath();
-      ctx.moveTo(-swTop, syTop);
-      ctx.quadraticCurveTo(0, syTop + 2.4, swTop, syTop);
-      ctx.quadraticCurveTo(swBot + 1.0, (syTop + syBot) * 0.52, swBot - 0.6, syBot);
-      ctx.quadraticCurveTo(7.5, syBot + 2.0, 1.5, syBot - 1.2);
-      ctx.quadraticCurveTo(0, syBot - 3.0, -1.5, syBot - 1.2);
-      ctx.quadraticCurveTo(-7.5, syBot + 2.0, -swBot + 0.6, syBot);
-      ctx.quadraticCurveTo(-swBot - 1.0, (syTop + syBot) * 0.52, -swTop, syTop);
-      ctx.closePath();
-    }
-
     ctx.fillStyle = ART.shortsRed;
     ctx.strokeStyle = ART.ink;
     ctx.lineWidth = 3.0;
     ctx.lineJoin = 'round';
-    traceShortsPath();
+    traceShortsPath(ctx, swTop, swBot, syTop, syBot);
     ctx.fill();
 
     // Cel shading on shorts
@@ -415,7 +485,7 @@
     ctx.restore();
 
     // Crisp outer ink outline of shorts (re-trace outer silhouette after clip!)
-    traceShortsPath();
+    traceShortsPath(ctx, swTop, swBot, syTop, syBot);
     ctx.stroke();
 
     // Subtle waistband curve line
@@ -588,23 +658,9 @@
     ctx.stroke();
 
     // 3) Puffy main palm + extended pointing index finger + cocked-up thumb hammer
-    function traceFingerGunPath() {
-      ctx.beginPath();
-      ctx.moveTo(-4.2, -4.2);
-      // Cocked-up thumb hammer
-      ctx.bezierCurveTo(-3.2, -10.8, 0.8, -12.8, 2.8, -11.5);
-      ctx.bezierCurveTo(4.6, -10.4, 4.0, -6.4, 3.2, -4.4);
-      // Extended straight pointing index finger barrel reaching x = +17
-      ctx.lineTo(14.0, -4.4);
-      ctx.bezierCurveTo(17.8, -4.4, 18.0, 0.6, 14.0, 0.8);
-      ctx.lineTo(4.2, 1.2);
-      ctx.quadraticCurveTo(1.0, 6.8, -4.2, 4.8);
-      ctx.closePath();
-    }
-
     ctx.fillStyle = ART.gloveWhite;
     ctx.lineWidth = 2.7;
-    traceFingerGunPath();
+    traceFingerGunPath(ctx);
     ctx.fill();
 
     // Soft bottom palm cel shading
@@ -617,7 +673,7 @@
     ctx.restore();
 
     // Re-trace full finger-gun outline so thumb & index finger have crisp ink borders
-    traceFingerGunPath();
+    traceFingerGunPath(ctx);
     ctx.stroke();
 
     // 4) Iconic 3 black stitch lines on back of Cuphead's glove
@@ -936,14 +992,10 @@
       ctx.strokeStyle = ART.ink;
       ctx.lineWidth = 1.8;
       var sp = milkSplash;
-      var drops = [
-        { dx: -10, dy: -21 - sp * 9, r: 2.8 },
-        { dx: 4, dy: -24 - sp * 12, r: 3.4 },
-        { dx: 14, dy: -20 - sp * 7, r: 2.5 }
-      ];
-      for (var di = 0; di < drops.length; di++) {
+      for (var di = 0; di < MILK_DROP_SPECS.length; di++) {
+        var md = MILK_DROP_SPECS[di];
         ctx.beginPath();
-        ctx.arc(drops[di].dx, drops[di].dy, drops[di].r, 0, Math.PI * 2);
+        ctx.arc(md.dx, md.baseY - sp * md.mul, md.r, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
@@ -1113,9 +1165,7 @@
       var pupilXOff = clamp(localLookX * 2.1, -2.0, 2.6);
       var pupilYOff = clamp(lookY * 3.0, -3.4, 2.8);
 
-      var backEye = { cx: 0.6, cy: -1.4, rx: 6.8, ry: isHurt ? 11.4 : 10.6 };
-      var frontEye = { cx: 10.6, cy: -1.5, rx: 6.9, ry: isHurt ? 11.6 : 10.9 };
-      var eyes = [backEye, frontEye];
+      var eyes = isHurt ? EYE_SPECS_HURT : EYE_SPECS_NORM;
 
       for (var ei = 0; ei < 2; ei++) {
         var e = eyes[ei];
@@ -1254,17 +1304,9 @@
       ctx.stroke();
     } else if (expression === 'ex') {
       // Wide open heroic battle shout
-      function traceExMouth() {
-        ctx.beginPath();
-        ctx.moveTo(-2.0, 8.8);
-        ctx.quadraticCurveTo(6.0, 7.8, 13.6, 8.8);
-        ctx.quadraticCurveTo(13.0, 16.4, 5.8, 16.6);
-        ctx.quadraticCurveTo(-1.4, 16.2, -2.0, 8.8);
-        ctx.closePath();
-      }
       ctx.fillStyle = ART.mouthDark;
       ctx.lineWidth = 2.4;
-      traceExMouth();
+      traceExMouth(ctx);
       ctx.fill();
 
       ctx.save();
@@ -1277,7 +1319,7 @@
       ctx.fillRect(-3, 7.4, 18, 3.0);
       ctx.restore();
 
-      traceExMouth();
+      traceExMouth(ctx);
       ctx.stroke();
     } else if (expression === 'super') {
       // Tightly clenched straining battle grit
@@ -1326,17 +1368,9 @@
       ctx.stroke();
     } else {
       // Iconic cheerful Cuphead grin (clean open happy smile with subtle tongue & dimples!)
-      function traceGrinMouth() {
-        ctx.beginPath();
-        ctx.moveTo(-2.4, 9.2);
-        ctx.quadraticCurveTo(5.8, 11.8, 13.6, 8.6);
-        ctx.quadraticCurveTo(11.6, 15.6, 5.4, 15.8);
-        ctx.quadraticCurveTo(-0.8, 15.2, -2.4, 9.2);
-        ctx.closePath();
-      }
       ctx.fillStyle = ART.mouthDark;
       ctx.lineWidth = 2.2;
-      traceGrinMouth();
+      traceGrinMouth(ctx);
       ctx.fill();
 
       ctx.save();
@@ -1357,7 +1391,7 @@
       ctx.fill();
       ctx.restore();
 
-      traceGrinMouth();
+      traceGrinMouth(ctx);
       ctx.stroke();
 
       // Cute cheek dimple tick marks at smile corners
@@ -1577,25 +1611,23 @@
     // 2) RUBBER-HOSE NOODLE LEGS & CHUNKY BROWN LEATHER SHOES
     // -----------------------------------------------------------------------
     if (isMoving) {
-      var legDefs = [
-        { phase: runCycle + Math.PI, isBack: true, hipOff: -facing * 4.5 },
-        { phase: runCycle, isBack: false, hipOff: facing * 4.5 }
-      ];
       for (var li = 0; li < 2; li++) {
-        var lg = legDefs[li];
-        var s = Math.sin(lg.phase);
-        var c = Math.cos(lg.phase);
+        var isBackLeg = (li === 0);
+        var legPhase = isBackLeg ? (runCycle + Math.PI) : runCycle;
+        var hipOff = isBackLeg ? (-facing * 4.5) : (facing * 4.5);
+        var s = Math.sin(legPhase);
+        var c = Math.cos(legPhase);
         var footX = hipX + facing * (s * 21);
         var lift = Math.max(0, -c) * 16.5;
         var footY = -5.0 - lift;
         var shoeRot = (lift > 2)
           ? (s < 0 ? (-facing * 0.45 * (lift / 16.5)) : (facing * 0.22 * (lift / 16.5)))
           : 0;
-        var kneeX = (hipX + lg.hipOff + footX) * 0.5 + facing * (5.5 + Math.max(0, c) * 4);
+        var kneeX = (hipX + hipOff + footX) * 0.5 + facing * (5.5 + Math.max(0, c) * 4);
         var kneeY = (hipY + 5 + footY) * 0.5 - 3.5;
 
-        drawRubberHoseLimb(ctx, hipX + lg.hipOff, hipY + 4, kneeX, kneeY, footX, footY, lg.isBack ? 7.0 : 7.4, lg.isBack);
-        drawCartoonShoe(ctx, footX, footY, facing, shoeRot, lg.isBack);
+        drawRubberHoseLimb(ctx, hipX + hipOff, hipY + 4, kneeX, kneeY, footX, footY, isBackLeg ? 7.0 : 7.4, isBackLeg);
+        drawCartoonShoe(ctx, footX, footY, facing, shoeRot, isBackLeg);
       }
     } else {
       var backFX = -facing * 8.8;
@@ -1627,7 +1659,7 @@
     ctx.save();
     ctx.translate(hipX, hipY);
     if (leanAngle) ctx.rotate(leanAngle);
-    drawTorsoAndShorts(ctx, 0, 0, facing, {});
+    drawTorsoAndShorts(ctx, 0, 0, facing, EMPTY_OPTS);
 
     // -----------------------------------------------------------------------
     // 4) OVERSIZED CURVED PORCELAIN MUG HEAD (with phase-lag follow-through!)
@@ -1792,7 +1824,7 @@
       drawRubberHoseLimb(ctx, -facing * 7, -46, -facing * 16, -38, -facing * 18, -28, 6.6, true);
       drawCartoonGlove(ctx, -facing * 18, -28, facing > 0 ? 1.1 : Math.PI - 1.1, 0.92, 'fist', false);
 
-      drawTorsoAndShorts(ctx, 0, -33, facing, {});
+      drawTorsoAndShorts(ctx, 0, -33, facing, EMPTY_OPTS);
       drawMugHead(ctx, 0, -67, facing, {
         tilt: -0.08,
         lookX: aim.ax,
@@ -1851,12 +1883,12 @@
 
       ctx.strokeStyle = ART.parryCore;
       ctx.lineWidth = 3.4;
-      ctx.setLineDash([16, 12]);
+      ctx.setLineDash(DASH_PARRY_RING);
       ctx.lineDashOffset = -t * 190;
       ctx.beginPath();
       ctx.arc(0, 0, ringR - 1, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.setLineDash([]);
+      ctx.setLineDash(DASH_EMPTY);
 
       // Sweeping pink slap-wave arc trailing the slapping hand
       ctx.save();
@@ -1995,20 +2027,10 @@
       ctx.stroke();
     }
 
-    var puffs = [
-      { ox: -22, oy: 8, r: 16, col: ART.smokeBlue },
-      { ox: -18, oy: -12, r: 17, col: ART.smokeIce },
-      { ox: 18, oy: -11, r: 16, col: ART.smokeWhite },
-      { ox: 20, oy: 10, r: 15, col: ART.smokeBlue },
-      { ox: -2, oy: -18, r: 18, col: ART.smokeWhite },
-      { ox: -4, oy: 15, r: 17, col: ART.smokeIce },
-      { ox: 2, oy: 0, r: 23, col: ART.smokeWhite }
-    ];
-
     // Pass 1: Thick unified dark ink silhouette around entire billowing smoke cloud
     ctx.fillStyle = ART.ink;
-    for (var i = 0; i < puffs.length; i++) {
-      var p1 = puffs[i];
+    for (var i = 0; i < SMOKE_DASH_PUFFS.length; i++) {
+      var p1 = SMOKE_DASH_PUFFS[i];
       var a1 = t * 15 + i * 1.15;
       ctx.beginPath();
       ctx.arc(p1.ox + Math.cos(a1) * 4.2, p1.oy + Math.sin(a1) * 4.2, p1.r + 3.4, 0, Math.PI * 2);
@@ -2016,8 +2038,8 @@
     }
 
     // Pass 2: Layered billowing ice-blue & cream-white smoke fills + internal cel curl arcs
-    for (var j = 0; j < puffs.length; j++) {
-      var p2 = puffs[j];
+    for (var j = 0; j < SMOKE_DASH_PUFFS.length; j++) {
+      var p2 = SMOKE_DASH_PUFFS[j];
       var a2 = t * 15 + j * 1.15;
       var px = p2.ox + Math.cos(a2) * 4.2;
       var py = p2.oy + Math.sin(a2) * 4.2;
@@ -2124,7 +2146,8 @@
     var sb = state && state.superBeam;
     var dir = (sb && sb.dir) ? sb.dir : (p.facing < 0 ? -1 : 1);
     var isCharging = !!(sb && sb.flashTimer > 0);
-    var origin = getSuperOrigin({ x: p.x, y: p.y, facing: dir });
+    var lipX = dir * 34;
+    var lipY = -58;
     var vibX = isCharging ? Math.sin(t * 70) * 2.5 : Math.sin(t * 85) * 1.6;
     var vibY = isCharging ? Math.cos(t * 65) * 2.5 : Math.cos(t * 78) * 2.0;
 
@@ -2195,8 +2218,6 @@
 
     // 4) Compact glowing milk-pour collar right at the open mug lip (leaving mug fully visible!)
     if (!isCharging) {
-      var lipX = origin.x - p.x;
-      var lipY = origin.y - p.y;
       ctx.save();
       ctx.translate(lipX, lipY);
       ctx.fillStyle = ART.cyanBright;
@@ -2287,11 +2308,11 @@
 
       ctx.strokeStyle = ART.parryCore;
       ctx.lineWidth = 2.4 * pBurst;
-      ctx.setLineDash([12, 10]);
+      ctx.setLineDash(DASH_PARRY_BURST);
       ctx.beginPath();
       ctx.arc(bx, by, bRad * 0.78, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.setLineDash([]);
+      ctx.setLineDash(DASH_EMPTY);
 
       for (var pk = 0; pk < 6; pk++) {
         var pa = (pk * Math.PI * 2) / 6 + bProg * 1.4;
@@ -2394,22 +2415,28 @@
     ctx.translate(b.x, b.y);
     ctx.rotate(ang);
 
-    // 1) 3 trailing neon-cyan & white sparkle tail beads
-    var beads = [
-      { ox: -21, oy: 0, r: 3.6, col: ART.cyanBright },
-      { ox: -29, oy: Math.sin(t * 30 + (b.x || 0)) * 1.5, r: 2.6, col: '#ffffff' },
-      { ox: -36, oy: -Math.sin(t * 30 + (b.x || 0)) * 1.2, r: 1.9, col: ART.cyanMain }
-    ];
-    for (var bi = 0; bi < beads.length; bi++) {
-      var bd = beads[bi];
-      ctx.fillStyle = bd.col;
-      ctx.strokeStyle = ART.cyanInk;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(bd.ox, bd.oy, bd.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
+    // 1) 3 trailing neon-cyan & white sparkle tail beads (unrolled, zero per-bullet allocs)
+    var wave = Math.sin(t * 30 + (b.x || 0));
+    ctx.strokeStyle = ART.cyanInk;
+    ctx.lineWidth = 1.6;
+
+    ctx.fillStyle = ART.cyanBright;
+    ctx.beginPath();
+    ctx.arc(-21, 0, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(-29, wave * 1.5, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = ART.cyanMain;
+    ctx.beginPath();
+    ctx.arc(-36, -wave * 1.2, 1.9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
 
     // 2) Luminous outer cyan glow aura
     ctx.fillStyle = 'rgba(56, 189, 248, 0.34)';
@@ -2620,9 +2647,8 @@
     var t = resolveTime(state, tOpt);
     var p = state.player;
     var dir = sb.dir || sb.facing || (p && p.facing < 0 ? -1 : 1);
-    var fallbackOrigin = getSuperOrigin(p ? { x: p.x, y: p.y, facing: dir } : null);
-    var ox = (typeof sb.x === 'number') ? sb.x : fallbackOrigin.x;
-    var oy = (typeof sb.y === 'number') ? sb.y : fallbackOrigin.y;
+    var ox = (typeof sb.x === 'number') ? sb.x : (p ? (p.x + dir * 34) : 274);
+    var oy = (typeof sb.y === 'number') ? sb.y : (p ? (p.y - 58) : (C.GROUND_Y - 58));
 
     // 1) Dramatic charge-up flash sphere converging into Cuphead's mug rim
     if (sb.flashTimer && sb.flashTimer > 0) {
@@ -2765,35 +2791,35 @@
     ctx.closePath();
     ctx.fill();
 
-    // Layer 5: Dynamic rushing inked comic shock-rings & horizontal speedlines
+    // Layer 5: Dynamic rushing inked comic shock-rings & horizontal speedlines (batched paths)
     var ringSpan = 148;
     var ringShift = (t * 1050) % ringSpan;
+    var ringRY = baseHalfH * 0.86;
+    ctx.strokeStyle = 'rgba(20, 13, 10, 0.55)';
+    ctx.lineWidth = 6.0;
+    ctx.beginPath();
     for (var rx = 74 + ringShift; rx < beamLen; rx += ringSpan) {
-      ctx.strokeStyle = 'rgba(20, 13, 10, 0.55)';
-      ctx.lineWidth = 6.0;
-      ctx.beginPath();
-      ctx.ellipse(rx, 0, 10, baseHalfH * 0.86, 0, -Math.PI * 0.44, Math.PI * 0.44);
-      ctx.stroke();
-
-      ctx.strokeStyle = ART.goldBright;
-      ctx.lineWidth = 3.0;
-      ctx.beginPath();
-      ctx.ellipse(rx, 0, 10, baseHalfH * 0.86, 0, -Math.PI * 0.44, Math.PI * 0.44);
-      ctx.stroke();
+      ctx.moveTo(rx + Math.cos(-Math.PI * 0.44) * 10, Math.sin(-Math.PI * 0.44) * ringRY);
+      ctx.ellipse(rx, 0, 10, ringRY, 0, -Math.PI * 0.44, Math.PI * 0.44);
     }
+    ctx.stroke();
 
-    // Comic horizontal speed streaks inside beam
+    ctx.strokeStyle = ART.goldBright;
+    ctx.lineWidth = 3.0;
+    ctx.stroke();
+
+    // Comic horizontal speed streaks inside beam (single batched stroke)
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
     ctx.lineWidth = 2.6;
     ctx.lineCap = 'round';
+    ctx.beginPath();
     for (var sl = 0; sl < 6; sl++) {
       var slX = ((sl * 210 + t * 1400) % (beamLen - 90)) + 60;
       var slY = ((sl % 2 === 0 ? -1 : 1) * (10 + (sl % 3) * 12)) * env;
-      ctx.beginPath();
       ctx.moveTo(slX, slY);
       ctx.lineTo(slX + 68, slY);
-      ctx.stroke();
     }
+    ctx.stroke();
 
     // Foaming milk-energy splash droplets leaping off beam edges
     ctx.fillStyle = ART.milk;
@@ -2886,14 +2912,20 @@
     ctx.translate(gx, gy);
     ctx.globalAlpha = alpha;
 
-    // 1) Soft luminous heavenly pale-blue aura
-    var aura = ctx.createRadialGradient(0, -10, 8, 0, -10, 64);
-    aura.addColorStop(0, 'rgba(224, 242, 254, 0.56)');
-    aura.addColorStop(0.6, 'rgba(125, 211, 252, 0.24)');
-    aura.addColorStop(1, 'rgba(125, 211, 252, 0)');
-    ctx.fillStyle = aura;
+    // 1) Soft luminous heavenly pale-blue aura (3-step translucent cel glow, zero per-frame gradient)
+    ctx.fillStyle = 'rgba(125, 211, 252, 0.11)';
     ctx.beginPath();
     ctx.arc(0, -10, 64, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.18)';
+    ctx.beginPath();
+    ctx.arc(0, -10, 48, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.30)';
+    ctx.beginPath();
+    ctx.arc(0, -10, 33, 0, Math.PI * 2);
     ctx.fill();
 
     // 2) Flapping feathered angel wings on both sides

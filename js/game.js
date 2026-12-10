@@ -204,6 +204,49 @@
   var rafId = 0;
   var initialized = false;
   var mutedFlag = false;
+  var assetsReady = false;
+  var preloadInFlight = false;
+
+  // Cached HUD values for zero-layout-thrash 60fps DOM diffing
+  var hudCache = {
+    hp: -1,
+    hpLow: null,
+    cardsFull: -1,
+    cardScales: [-1, -1, -1, -1, -1],
+    cardFullFlags: [null, null, null, null, null],
+    superReady: null,
+    exReady: null,
+    exLabel: '',
+    dashCdPct: -1,
+    dashCooling: null,
+    parryFlash: null,
+    parryCue: null,
+    jumpLabel: '',
+    timeStr: '',
+    parries: -1,
+    phase: -1,
+    bossHpScale: -1
+  };
+
+  function resetHudCache() {
+    hudCache.hp = -1;
+    hudCache.hpLow = null;
+    hudCache.cardsFull = -1;
+    hudCache.cardScales = [-1, -1, -1, -1, -1];
+    hudCache.cardFullFlags = [null, null, null, null, null];
+    hudCache.superReady = null;
+    hudCache.exReady = null;
+    hudCache.exLabel = '';
+    hudCache.dashCdPct = -1;
+    hudCache.dashCooling = null;
+    hudCache.parryFlash = null;
+    hudCache.parryCue = null;
+    hudCache.jumpLabel = '';
+    hudCache.timeStr = '';
+    hudCache.parries = -1;
+    hudCache.phase = -1;
+    hudCache.bossHpScale = -1;
+  }
 
   // Main shared game state inspected by Renderer, BossSystem, and QA
   var state = null;
@@ -426,7 +469,7 @@
     var spd = speed || 260;
     var bias = (typeof upBias === 'number') ? upBias : 0.25;
     for (var i = 0; i < n; i++) {
-      if (state.particles.length > 220) {
+      if (state.particles.length >= 75) {
         state.particles.shift();
       }
       var ang = Math.random() * Math.PI * 2;
@@ -451,7 +494,7 @@
     if (!state) return;
     var n = count || 6;
     for (var i = 0; i < n; i++) {
-      if (state.smokePuffs.length > 80) {
+      if (state.smokePuffs.length >= 28) {
         state.smokePuffs.shift();
       }
       var ang = Math.random() * Math.PI * 2;
@@ -476,7 +519,7 @@
     if (!state) return;
     var n = count || 1;
     for (var i = 0; i < n; i++) {
-      if (state.smokePuffs.length > 80) {
+      if (state.smokePuffs.length >= 28) {
         state.smokePuffs.shift();
       }
       var spreadX = dir ? (-dir * (25 + Math.random() * 45)) : ((Math.random() - 0.5) * 110);
@@ -716,13 +759,27 @@
     }
   }
 
+  function isCssRotated() {
+    return !!(
+      document.body &&
+      document.body.classList &&
+      document.body.classList.contains('force-landscape') &&
+      (global.innerHeight || 0) > (global.innerWidth || 0)
+    );
+  }
+
+  function isEffectiveLandscape() {
+    return ((global.innerWidth || 0) > (global.innerHeight || 0)) || isCssRotated();
+  }
+
   function getJoystickMaxR() {
-    var isLandscape = (global.innerWidth || 0) > (global.innerHeight || 0);
-    var fallbackR = isLandscape ? 38 : 44;
+    var landscape = isEffectiveLandscape();
+    var fallbackR = landscape ? 38 : 44;
     if (dom.joystickBase && typeof dom.joystickBase.getBoundingClientRect === 'function') {
       var rect = dom.joystickBase.getBoundingClientRect();
-      if (rect && rect.width > 20) {
-        return clamp(rect.width * 0.36, 30, fallbackR);
+      var baseSpan = rect ? Math.min(rect.width || 0, rect.height || 0) : 0;
+      if (baseSpan > 20) {
+        return clamp(baseSpan * 0.36, 30, fallbackR);
       }
     }
     return fallbackR;
@@ -982,6 +1039,7 @@
   }
 
   function startGame() {
+    if (!assetsReady) return;
     var audio = getAudio();
     if (audio && typeof audio.init === 'function') {
       try { audio.init(); } catch (e) {}
@@ -2559,73 +2617,274 @@
     }
   }
 
-  // HUD Synchronization
+  // Zero-Layout-Thrash 60FPS HUD Synchronization (diffed writes + GPU scaleX/scaleY)
   function syncHud() {
     if (!state) return;
     var p = state.player;
     var b = state.boss;
 
     if (dom.hpBadge) {
-      dom.hpBadge.textContent = 'HP ' + p.hp;
-      dom.hpBadge.classList.toggle('hp-low', p.hp <= 1);
+      if (hudCache.hp !== p.hp) {
+        hudCache.hp = p.hp;
+        dom.hpBadge.textContent = 'HP ' + p.hp;
+      }
+      var hpLow = p.hp <= 1;
+      if (hudCache.hpLow !== hpLow) {
+        hudCache.hpLow = hpLow;
+        dom.hpBadge.classList.toggle('hp-low', hpLow);
+      }
     }
 
-    // 5-Card Playing Card EX Meter
+    // 5-Card Playing Card EX Meter (GPU scaleY)
     var cardsFull = Math.floor(p.meter / 100);
     for (var i = 0; i < cardSlots.length; i++) {
       var fillRatio = clamp((p.meter - i * 100) / 100, 0, 1);
-      if (cardFills[i]) {
-        cardFills[i].style.height = (fillRatio * 100).toFixed(1) + '%';
+      var qScale = Math.round(fillRatio * 200) / 200;
+      if (cardFills[i] && hudCache.cardScales[i] !== qScale) {
+        hudCache.cardScales[i] = qScale;
+        cardFills[i].style.transform = 'scaleY(' + qScale.toFixed(3) + ')';
       }
-      cardSlots[i].classList.toggle('full', fillRatio >= 1);
+      var isFull = fillRatio >= 1;
+      if (hudCache.cardFullFlags[i] !== isFull) {
+        hudCache.cardFullFlags[i] = isFull;
+        cardSlots[i].classList.toggle('full', isFull);
+      }
     }
-    if (dom.cardsMeter) {
-      dom.cardsMeter.classList.toggle('super-ready', p.meter >= 500);
+
+    var isSuperReady = p.meter >= 500;
+    var isExReady = cardsFull >= 1 && cardsFull < 5;
+    if (dom.cardsMeter && hudCache.superReady !== isSuperReady) {
+      dom.cardsMeter.classList.toggle('super-ready', isSuperReady);
     }
 
     // EX / Super Button
-    if (dom.exCardCount) {
+    if (dom.exCardCount && hudCache.cardsFull !== cardsFull) {
       dom.exCardCount.textContent = String(cardsFull);
     }
-    if (dom.exLabel) {
-      dom.exLabel.textContent = (cardsFull >= 5) ? 'SUPER' : 'EX';
+    var exLabelText = isSuperReady ? 'SUPER' : 'EX';
+    if (dom.exLabel && hudCache.exLabel !== exLabelText) {
+      hudCache.exLabel = exLabelText;
+      dom.exLabel.textContent = exLabelText;
     }
     if (dom.btnEx) {
-      dom.btnEx.classList.toggle('ex-ready', cardsFull >= 1 && cardsFull < 5);
-      dom.btnEx.classList.toggle('super-ready', cardsFull >= 5);
+      if (hudCache.exReady !== isExReady) {
+        dom.btnEx.classList.toggle('ex-ready', isExReady);
+      }
+      if (hudCache.superReady !== isSuperReady) {
+        dom.btnEx.classList.toggle('super-ready', isSuperReady);
+      }
     }
+    hudCache.cardsFull = cardsFull;
+    hudCache.exReady = isExReady;
+    hudCache.superReady = isSuperReady;
 
     // Dash Cooldown Ring / Progress
     if (dom.btnDash) {
-      var cdPct = p.dashCd > 0 ? clamp(p.dashCd / DASH_COOLDOWN, 0, 1) * 100 : 0;
-      dom.btnDash.style.setProperty('--cd-pct', cdPct.toFixed(1) + '%');
-      dom.btnDash.classList.toggle('cooling', p.dashCd > 0);
+      var isCooling = p.dashCd > 0;
+      var cdPct = isCooling ? Math.round(clamp(p.dashCd / DASH_COOLDOWN, 0, 1) * 100) : 0;
+      if (hudCache.dashCdPct !== cdPct) {
+        hudCache.dashCdPct = cdPct;
+        dom.btnDash.style.setProperty('--cd-pct', cdPct + '%');
+      }
+      if (hudCache.dashCooling !== isCooling) {
+        hudCache.dashCooling = isCooling;
+        dom.btnDash.classList.toggle('cooling', isCooling);
+      }
     }
 
     // Jump / Parry pink flash + live proximity Parry Cue indicator
     state.parryCueActive = hasNearbyParryTarget();
+    var pFlash = p.parryFlash > 0 || p.parryTimer > 0;
     if (dom.btnJump) {
-      dom.btnJump.classList.toggle('parry-flash', p.parryFlash > 0 || p.parryTimer > 0);
-      dom.btnJump.classList.toggle('parry-cue', state.parryCueActive);
+      if (hudCache.parryFlash !== pFlash) {
+        hudCache.parryFlash = pFlash;
+        dom.btnJump.classList.toggle('parry-flash', pFlash);
+      }
+      if (hudCache.parryCue !== state.parryCueActive) {
+        hudCache.parryCue = state.parryCueActive;
+        dom.btnJump.classList.toggle('parry-cue', state.parryCueActive);
+      }
     }
-    if (dom.jumpLabel) {
-      dom.jumpLabel.textContent = state.parryCueActive ? '招架!' : '跳 / 招架';
+    var jLabel = state.parryCueActive ? '招架!' : '跳 / 招架';
+    if (dom.jumpLabel && hudCache.jumpLabel !== jLabel) {
+      hudCache.jumpLabel = jLabel;
+      dom.jumpLabel.textContent = jLabel;
     }
 
-    // Stats & Boss Bar
+    // Stats & Boss Bar (GPU scaleX)
     if (dom.timeVal) {
-      dom.timeVal.textContent = state.fightTime.toFixed(1);
+      var timeStr = state.fightTime.toFixed(1);
+      if (hudCache.timeStr !== timeStr) {
+        hudCache.timeStr = timeStr;
+        dom.timeVal.textContent = timeStr;
+      }
     }
-    if (dom.parryVal) {
+    if (dom.parryVal && hudCache.parries !== state.stats.parries) {
+      hudCache.parries = state.stats.parries;
       dom.parryVal.textContent = String(state.stats.parries);
     }
-    if (dom.phaseTag) {
+    if (dom.phaseTag && hudCache.phase !== state.phase) {
+      hudCache.phase = state.phase;
       dom.phaseTag.textContent = 'PHASE ' + state.phase;
       dom.phaseTag.setAttribute('data-phase', String(state.phase));
     }
     if (dom.bossHpFill && b && b.maxHp > 0) {
-      var hpPct = clamp((b.hp / b.maxHp) * 100, 0, 100);
-      dom.bossHpFill.style.width = hpPct.toFixed(2) + '%';
+      var hpRatio = clamp(b.hp / b.maxHp, 0, 1);
+      var qHp = Math.round(hpRatio * 1000) / 1000;
+      if (hudCache.bossHpScale !== qHp) {
+        hudCache.bossHpScale = qHp;
+        dom.bossHpFill.style.transform = 'scaleX(' + qHp.toFixed(3) + ')';
+      }
+    }
+  }
+
+  // Full-Asset Preloader Gate (6 images + 16 real acoustic MP3s = 22 assets)
+  function updatePreloadUi(imgDone, imgTotal, audDone, audTotal) {
+    var total = (imgTotal || 6) + (audTotal || 16);
+    var done = clamp((imgDone || 0) + (audDone || 0), 0, total);
+    var ratio = total > 0 ? clamp(done / total, 0, 1) : 1;
+    var pct = Math.round(ratio * 100);
+
+    if (dom.preloadText) {
+      dom.preloadText.textContent = '正在装载画面与原声素材 (' + done + '/' + total + ')';
+    }
+    if (dom.preloadPct) {
+      dom.preloadPct.textContent = pct + '%';
+    }
+    if (dom.preloadBarFill) {
+      dom.preloadBarFill.style.transform = 'scaleX(' + ratio.toFixed(4) + ')';
+    }
+  }
+
+  function runPreload(forceRetry) {
+    if (preloadInFlight) return Promise.resolve({ ok: assetsReady });
+    preloadInFlight = true;
+    assetsReady = false;
+
+    if (dom.btnStart) dom.btnStart.disabled = true;
+    if (dom.startBtnText) dom.startBtnText.textContent = '资源装载中...';
+    if (dom.startOverlay) dom.startOverlay.classList.remove('assets-ready');
+    if (dom.preloadBox) dom.preloadBox.classList.remove('done');
+    if (dom.btnRetryLoad) dom.btnRetryLoad.classList.add('hidden');
+
+    var imgDone = 0;
+    var imgTotal = 6;
+    var audDone = 0;
+    var audTotal = 16;
+    updatePreloadUi(0, imgTotal, 0, audTotal);
+
+    var pImg;
+    if (SGB.Renderer && typeof SGB.Renderer.preloadAll === 'function') {
+      pImg = SGB.Renderer.preloadAll(function (d, t) {
+        imgDone = d;
+        if (t > 0) imgTotal = t;
+        updatePreloadUi(imgDone, imgTotal, audDone, audTotal);
+      }, !!forceRetry);
+    } else {
+      imgDone = imgTotal;
+      pImg = Promise.resolve({ ok: true, loaded: imgTotal, total: imgTotal, failed: [] });
+    }
+
+    var pAud;
+    var audio = getAudio();
+    if (audio && typeof audio.preloadAll === 'function') {
+      pAud = audio.preloadAll(function (d, t) {
+        audDone = d;
+        if (t > 0) audTotal = t;
+        updatePreloadUi(imgDone, imgTotal, audDone, audTotal);
+      }, !!forceRetry);
+    } else {
+      audDone = audTotal;
+      pAud = Promise.resolve({ ok: true, loaded: audTotal, total: audTotal });
+    }
+
+    return Promise.all([pImg, pAud]).then(function (results) {
+      preloadInFlight = false;
+      var imgRes = results[0] || { ok: true, loaded: imgTotal, total: imgTotal };
+      var audRes = results[1] || { ok: true, loaded: audTotal, total: audTotal };
+      var finalTotal = (imgRes.total || imgTotal) + (audRes.total || audTotal);
+      var finalLoaded = (imgRes.loaded !== undefined ? imgRes.loaded : imgDone) +
+                        (audRes.loaded !== undefined ? audRes.loaded : audDone);
+
+      if (imgRes.ok === false) {
+        assetsReady = false;
+        if (dom.btnStart) dom.btnStart.disabled = true;
+        if (dom.startBtnText) dom.startBtnText.textContent = '加载失败，请重试';
+        if (dom.preloadText) dom.preloadText.textContent = '核心画面素材装载失败，请点击重试';
+        if (dom.btnRetryLoad) dom.btnRetryLoad.classList.remove('hidden');
+        return { ok: false, imgRes: imgRes, audRes: audRes };
+      }
+
+      assetsReady = true;
+      if (dom.preloadText) {
+        dom.preloadText.textContent = '全套素材装载完毕 (' + finalLoaded + '/' + finalTotal + ')';
+      }
+      if (dom.preloadPct) dom.preloadPct.textContent = '100%';
+      if (dom.preloadBarFill) dom.preloadBarFill.style.transform = 'scaleX(1)';
+      if (dom.preloadBox) dom.preloadBox.classList.add('done');
+      if (dom.startOverlay) dom.startOverlay.classList.add('assets-ready');
+      if (dom.btnRetryLoad) dom.btnRetryLoad.classList.add('hidden');
+      if (dom.btnStart) dom.btnStart.disabled = false;
+      if (dom.startBtnText) dom.startBtnText.textContent = '开始激战';
+
+      syncCanvasResolution();
+      renderFrame();
+      return { ok: true, loaded: finalLoaded, total: finalTotal };
+    }).catch(function () {
+      preloadInFlight = false;
+      assetsReady = false;
+      if (dom.btnStart) dom.btnStart.disabled = true;
+      if (dom.startBtnText) dom.startBtnText.textContent = '加载失败，请重试';
+      if (dom.preloadText) dom.preloadText.textContent = '素材装载中断，请点击重试';
+      if (dom.btnRetryLoad) dom.btnRetryLoad.classList.remove('hidden');
+      return { ok: false };
+    });
+  }
+
+  function syncCanvasResolution() {
+    if (SGB.Renderer && typeof SGB.Renderer.syncResolution === 'function') {
+      try {
+        SGB.Renderer.syncResolution(dom.stage || canvas);
+      } catch (e) {}
+    }
+    if (state && state.gameState !== 'PLAYING') {
+      renderFrame();
+    }
+  }
+
+  function syncRotateButtons() {
+    var forced = !!(document.body && document.body.classList && document.body.classList.contains('force-landscape'));
+    if (dom.btnRotate) {
+      dom.btnRotate.classList.toggle('active', forced);
+      dom.btnRotate.setAttribute('aria-pressed', String(forced));
+    }
+    if (dom.btnStartRotate) {
+      dom.btnStartRotate.classList.toggle('active', forced);
+      dom.btnStartRotate.setAttribute('aria-pressed', String(forced));
+    }
+  }
+
+  function toggleForceLandscape() {
+    playSfx('click');
+    if (!document.body || !document.body.classList) return;
+    var forced = document.body.classList.toggle('force-landscape');
+    resetJoystick();
+    syncRotateButtons();
+
+    if (global.screen && global.screen.orientation) {
+      if (forced && typeof global.screen.orientation.lock === 'function') {
+        try {
+          var lp = global.screen.orientation.lock('landscape');
+          if (lp && typeof lp.catch === 'function') lp.catch(function () {});
+        } catch (e) {}
+      } else if (!forced && typeof global.screen.orientation.unlock === 'function') {
+        try { global.screen.orientation.unlock(); } catch (e) {}
+      }
+    }
+
+    syncCanvasResolution();
+    if (typeof global.requestAnimationFrame === 'function') {
+      global.requestAnimationFrame(syncCanvasResolution);
     }
   }
 
@@ -2897,7 +3156,7 @@
   }
 
   function bindTouchControls() {
-    // Silky-smooth floating-origin virtual thumbstick (#joystickZone)
+    // Silky-smooth floating-origin virtual thumbstick (#joystickZone) with 90deg CSS rotate math
     if (dom.joystickZone) {
       dom.joystickZone.addEventListener('pointerdown', function (e) {
         if (joy.pointerId !== null) return;
@@ -2907,17 +3166,26 @@
         joy.pointerId = e.pointerId;
         joy.maxR = getJoystickMaxR();
 
-        var isLandscape = (global.innerWidth || 0) > (global.innerHeight || 0);
-        var shiftLimit = isLandscape ? 22 : 12;
+        var rotated = isCssRotated();
+        var shiftLimit = isEffectiveLandscape() ? 22 : 12;
         var refEl = dom.joystickBase || dom.joystickZone;
         var rect = refEl.getBoundingClientRect();
-        var restCx = rect.left + rect.width * 0.5 - joy.shiftX;
-        var restCy = rect.top + rect.height * 0.5 - joy.shiftY;
+        var curScreenCx = rect.left + rect.width * 0.5;
+        var curScreenCy = rect.top + rect.height * 0.5;
+        var restScreenCx = rotated ? (curScreenCx + joy.shiftY) : (curScreenCx - joy.shiftX);
+        var restScreenCy = rotated ? (curScreenCy - joy.shiftX) : (curScreenCy - joy.shiftY);
 
-        joy.shiftX = clamp(e.clientX - restCx, -shiftLimit, shiftLimit);
-        joy.shiftY = clamp(e.clientY - restCy, -shiftLimit, shiftLimit);
-        joy.originX = restCx + joy.shiftX;
-        joy.originY = restCy + joy.shiftY;
+        var rawOffX = e.clientX - restScreenCx;
+        var rawOffY = e.clientY - restScreenCy;
+        var localOffX = rotated ? rawOffY : rawOffX;
+        var localOffY = rotated ? -rawOffX : rawOffY;
+
+        joy.shiftX = clamp(localOffX, -shiftLimit, shiftLimit);
+        joy.shiftY = clamp(localOffY, -shiftLimit, shiftLimit);
+
+        // Store origin in screen space matching the shifted local center
+        joy.originX = rotated ? (restScreenCx - joy.shiftY) : (restScreenCx + joy.shiftX);
+        joy.originY = rotated ? (restScreenCy + joy.shiftX) : (restScreenCy + joy.shiftY);
 
         dom.joystickZone.classList.add('active');
         if (dom.joystickBase) {
@@ -2926,13 +3194,22 @@
             'translate3d(' + joy.shiftX.toFixed(1) + 'px, ' + joy.shiftY.toFixed(1) + 'px, 0)';
         }
 
-        applyJoystickRaw(e.clientX - joy.originX, e.clientY - joy.originY);
+        var rawDx = e.clientX - joy.originX;
+        var rawDy = e.clientY - joy.originY;
+        var dx = rotated ? rawDy : rawDx;
+        var dy = rotated ? -rawDx : rawDy;
+        applyJoystickRaw(dx, dy);
       });
 
       dom.joystickZone.addEventListener('pointermove', function (e) {
         if (e.pointerId !== joy.pointerId) return;
         e.preventDefault();
-        applyJoystickRaw(e.clientX - joy.originX, e.clientY - joy.originY);
+        var rotated = isCssRotated();
+        var rawDx = e.clientX - joy.originX;
+        var rawDy = e.clientY - joy.originY;
+        var dx = rotated ? rawDy : rawDx;
+        var dy = rotated ? -rawDx : rawDy;
+        applyJoystickRaw(dx, dy);
       });
 
       function releaseJoy(e) {
@@ -3090,6 +3367,8 @@
 
   function bindUiButtons() {
     // HUD buttons
+    if (dom.btnRotate) dom.btnRotate.addEventListener('click', toggleForceLandscape);
+    if (dom.btnStartRotate) dom.btnStartRotate.addEventListener('click', toggleForceLandscape);
     if (dom.btnFullscreen) dom.btnFullscreen.addEventListener('click', toggleFullscreen);
     if (dom.btnMute) dom.btnMute.addEventListener('click', toggleMute);
     if (dom.btnPause) {
@@ -3100,6 +3379,12 @@
       });
     }
     if (dom.btnAuto) dom.btnAuto.addEventListener('click', toggleAutoFire);
+    if (dom.btnRetryLoad) {
+      dom.btnRetryLoad.addEventListener('click', function () {
+        playSfx('click');
+        runPreload(true);
+      });
+    }
 
     // Start overlay
     if (dom.btnDiffSimple) {
@@ -3147,18 +3432,29 @@
         pauseGame();
       }
     });
+
+    global.addEventListener('resize', syncCanvasResolution);
+    global.addEventListener('orientationchange', function () {
+      resetJoystick();
+      syncCanvasResolution();
+      if (typeof global.requestAnimationFrame === 'function') {
+        global.requestAnimationFrame(syncCanvasResolution);
+      }
+    });
+    global.addEventListener('load', syncCanvasResolution);
   }
 
   function queryDom() {
     var ids = [
-      'gameCanvas', 'hpBadge', 'cardsMeter', 'timeVal', 'parryVal',
+      'stage', 'gameCanvas', 'hpBadge', 'cardsMeter', 'timeVal', 'parryVal',
       'phaseTag', 'bossHpFill', 'skillToast',
-      'btnFullscreen', 'btnMute', 'iconSoundOn', 'iconSoundOff', 'btnPause',
+      'btnRotate', 'btnStartRotate', 'btnFullscreen', 'btnMute', 'iconSoundOn', 'iconSoundOff', 'btnPause',
       'joystickZone', 'joystickBase', 'joystickKnob',
       'dpadZone', 'btnLeft', 'btnRight', 'btnDown', 'btnUp',
       'btnJump', 'jumpLabel', 'btnDash', 'btnEx', 'exLabel', 'exCardCount',
       'btnAuto', 'autoLabel',
-      'startOverlay', 'btnDiffSimple', 'btnDiffRegular', 'bestRecordLine', 'btnStart',
+      'startOverlay', 'preloadBox', 'preloadText', 'preloadPct', 'preloadBarFill', 'btnRetryLoad',
+      'btnDiffSimple', 'btnDiffRegular', 'bestRecordLine', 'btnStart', 'startBtnText',
       'pauseOverlay', 'btnResume', 'btnPauseRestart', 'btnPauseMute', 'btnPauseAuto', 'btnPauseTitle',
       'deathOverlay', 'deathQuote', 'deathSub', 'progressFill', 'progressPlayer', 'progressPct',
       'btnDeathRetry', 'btnDeathTitle',
@@ -3185,12 +3481,23 @@
     initialized = true;
 
     queryDom();
+    resetHudCache();
     canvas = dom.gameCanvas;
     if (canvas) {
       var C = getConst();
       if (canvas.width !== C.CANVAS_W) canvas.width = C.CANVAS_W;
       if (canvas.height !== C.CANVAS_H) canvas.height = C.CANVAS_H;
-      ctx = canvas.getContext('2d');
+      try {
+        ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+      } catch (e) {
+        ctx = null;
+      }
+      if (!ctx) {
+        try { ctx = canvas.getContext('2d', { alpha: false }); } catch (e2) { ctx = null; }
+      }
+      if (!ctx) {
+        ctx = canvas.getContext('2d');
+      }
     }
 
     if (SGB.Renderer && typeof SGB.Renderer.init === 'function') {
@@ -3209,7 +3516,12 @@
     setVisibleOverlay('start');
     refreshBestRecordLine();
     syncAudioAndAutoButtons();
+    syncRotateButtons();
+    syncCanvasResolution();
     syncHud();
+
+    // Gate #btnStart until all required images + real acoustic audio finish preloading
+    runPreload(false);
 
     lastFrameTs = 0;
     rafId = global.requestAnimationFrame(tick);
@@ -3230,6 +3542,10 @@
     toggleMute: toggleMute,
     toggleAutoFire: toggleAutoFire,
     toggleSmartAim: toggleSmartAim,
+    toggleForceLandscape: toggleForceLandscape,
+    isCssRotated: isCssRotated,
+    isAssetsReady: function () { return assetsReady; },
+    runPreload: runPreload,
     computeJoystickDirs: computeJoystickDirs,
     triggerExOrSuper: triggerExOrSuper,
     computeGrade: computeGrade,
