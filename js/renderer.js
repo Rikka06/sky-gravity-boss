@@ -108,6 +108,7 @@
   var preloadPromise = null;
   var preloadResult = null;
   var preloadListeners = [];
+  var preloadRetryListeners = [];
   var preloadDoneCount = 0;
   var PRELOAD_TOTAL = 6;
   var imagesStarted = false;
@@ -456,7 +457,41 @@
     onReady(true);
   }
 
-  function loadSingleAsset(spec) {
+  function runPoolFallback(items, concurrency, fn) {
+    var total = items.length;
+    var results = new Array(total);
+    var nextIdx = 0;
+    var active = Math.max(1, Math.min(concurrency || 3, total));
+
+    function worker() {
+      if (nextIdx >= total) return Promise.resolve();
+      var idx = nextIdx++;
+      return Promise.resolve().then(function () {
+        return fn(items[idx], idx);
+      }).then(function (val) {
+        results[idx] = val;
+        return worker();
+      });
+    }
+
+    var workers = [];
+    for (var i = 0; i < active; i++) {
+      workers.push(worker());
+    }
+    return Promise.all(workers).then(function () {
+      return results;
+    });
+  }
+
+  function notifyRetryListeners(attempt, url) {
+    for (var i = 0; i < preloadRetryListeners.length; i++) {
+      try {
+        preloadRetryListeners[i](attempt, url);
+      } catch (e) {}
+    }
+  }
+
+  function loadSingleAssetDirect(spec) {
     return new Promise(function (resolve) {
       if (typeof Image === 'undefined') {
         resolve({ key: spec.key, ok: false, img: null });
@@ -478,10 +513,10 @@
         resolve({ key: spec.key, ok: ok, img: imgObj });
       }
 
-      // 10s safety timeout per asset so a broken network can never hang boot forever
+      // 18s safety timeout per asset on direct fallback
       timerId = setTimeout(function () {
         finish(false, null);
-      }, 10000);
+      }, 18000);
 
       function startAttempt(url) {
         if (settled) return;
@@ -504,12 +539,13 @@
       function handleError() {
         if (settled) return;
         attempt += 1;
-        if (attempt === 1) {
-          // 1 automatic retry with cache-busting query
-          startAttempt(appendRetryQuery(spec.src));
+        if (attempt <= 2) {
+          var retryUrl = appendRetryQuery(spec.src);
+          notifyRetryListeners(attempt, retryUrl);
+          startAttempt(retryUrl);
         } else if (spec.fallbackSrc && !usingFallback) {
-          // Final fallback (boss_sheet.png ONLY if boss_sheet.webp fails after retry)
           usingFallback = true;
+          notifyRetryListeners(attempt, spec.fallbackSrc);
           startAttempt(spec.fallbackSrc);
         } else {
           finish(false, null);
@@ -518,6 +554,37 @@
 
       startAttempt(spec.src);
     });
+  }
+
+  function loadSingleAsset(spec) {
+    var net = SGB.Net;
+    if (net && typeof net.loadImageResilient === 'function') {
+      return net.loadImageResilient(spec.src, {
+        retries: 4,
+        timeoutMs: 18000,
+        onRetry: notifyRetryListeners
+      }).then(function (img) {
+        if (img && img.naturalWidth > 0) {
+          return { key: spec.key, ok: true, img: img };
+        }
+        throw new Error('empty image');
+      }).catch(function () {
+        if (spec.fallbackSrc) {
+          notifyRetryListeners(5, spec.fallbackSrc);
+          return net.loadImageResilient(spec.fallbackSrc, {
+            retries: 2,
+            timeoutMs: 18000,
+            onRetry: notifyRetryListeners
+          }).then(function (fbImg) {
+            return { key: spec.key, ok: !!(fbImg && fbImg.naturalWidth > 0), img: fbImg || null };
+          }).catch(function () {
+            return { key: spec.key, ok: false, img: null };
+          });
+        }
+        return { key: spec.key, ok: false, img: null };
+      });
+    }
+    return loadSingleAssetDirect(spec);
   }
 
   function notifyPreloadListeners(done, total) {
@@ -586,7 +653,9 @@
     return false;
   }
 
-  function preloadAll(onProgress, forceRetry) {
+  function preloadAll(onProgress, forceRetry, opts) {
+    var retryCb = (opts && typeof opts.onRetry === 'function') ? opts.onRetry : null;
+
     if (!forceRetry) {
       if (preloadResult && preloadResult.ok) {
         if (typeof onProgress === 'function') {
@@ -601,35 +670,44 @@
             try { onProgress(preloadDoneCount, PRELOAD_TOTAL); } catch (e) {}
           }
         }
+        if (retryCb) {
+          preloadRetryListeners.push(retryCb);
+        }
         return preloadPromise;
       }
     } else {
       preloadPromise = null;
       preloadResult = null;
       preloadListeners = [];
+      preloadRetryListeners = [];
     }
 
     if (typeof onProgress === 'function') {
       preloadListeners.push(onProgress);
     }
+    if (retryCb) {
+      preloadRetryListeners.push(retryCb);
+    }
 
     imagesStarted = true;
     var C = getConst();
+    // Priority order: core boss sheet, P1 stage, curtain, avatar, hero icon, P2/P3 rage stage
     var specs = [
       { key: 'boss_sheet', src: C.SHEET_SRC || DEFAULT_CONST.SHEET_SRC, fallbackSrc: 'assets/boss_sheet.png' },
-      { key: 'boss_avatar', src: C.AVATAR_SRC || DEFAULT_CONST.AVATAR_SRC },
       { key: 'bg_stage_p1', src: C.BG_P1_SRC || DEFAULT_CONST.BG_P1_SRC },
-      { key: 'bg_stage_rage', src: C.BG_RAGE_SRC || DEFAULT_CONST.BG_RAGE_SRC },
       { key: 'stage_curtain', src: C.CURTAIN_SRC || DEFAULT_CONST.CURTAIN_SRC },
-      { key: 'hero_icon', src: C.HERO_ICON_SRC || DEFAULT_CONST.HERO_ICON_SRC }
+      { key: 'boss_avatar', src: C.AVATAR_SRC || DEFAULT_CONST.AVATAR_SRC },
+      { key: 'hero_icon', src: C.HERO_ICON_SRC || DEFAULT_CONST.HERO_ICON_SRC },
+      { key: 'bg_stage_rage', src: C.BG_RAGE_SRC || DEFAULT_CONST.BG_RAGE_SRC }
     ];
 
     var total = specs.length;
     preloadDoneCount = 0;
     var okCount = 0;
     var failed = [];
+    var runPool = (SGB.Net && typeof SGB.Net.runPool === 'function') ? SGB.Net.runPool : runPoolFallback;
 
-    var tasks = specs.map(function (spec) {
+    preloadPromise = runPool(specs, 3, function (spec) {
       if (forceRetry && isAssetAlreadyReady(spec.key)) {
         okCount += 1;
         preloadDoneCount += 1;
@@ -647,9 +725,7 @@
         notifyPreloadListeners(preloadDoneCount, total);
         return res;
       });
-    });
-
-    preloadPromise = Promise.all(tasks).then(function () {
+    }).then(function () {
       var result = {
         ok: !!sheetReady,
         loaded: okCount,
@@ -659,6 +735,7 @@
       preloadResult = result;
       preloadPromise = null;
       preloadListeners = [];
+      preloadRetryListeners = [];
       return result;
     });
 

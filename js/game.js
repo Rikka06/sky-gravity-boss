@@ -2738,15 +2738,15 @@
     }
   }
 
-  // Full-Asset Preloader Gate (6 images + 16 real acoustic MP3s = 22 assets)
-  function updatePreloadUi(imgDone, imgTotal, audDone, audTotal) {
+  // Staged Priority Full-Asset Preloader Gate (Stage 1: 6 visuals -> Stage 2: 16 real MP3s)
+  function updatePreloadUi(imgDone, imgTotal, audDone, audTotal, statusText) {
     var total = (imgTotal || 6) + (audTotal || 16);
     var done = clamp((imgDone || 0) + (audDone || 0), 0, total);
     var ratio = total > 0 ? clamp(done / total, 0, 1) : 1;
     var pct = Math.round(ratio * 100);
 
     if (dom.preloadText) {
-      dom.preloadText.textContent = '正在装载画面与原声素材 (' + done + '/' + total + ')';
+      dom.preloadText.textContent = statusText || ('正在装载画面与原声素材 (' + done + '/' + total + ')');
     }
     if (dom.preloadPct) {
       dom.preloadPct.textContent = pct + '%';
@@ -2765,7 +2765,10 @@
     if (dom.startBtnText) dom.startBtnText.textContent = '资源装载中...';
     if (dom.startOverlay) dom.startOverlay.classList.remove('assets-ready');
     if (dom.preloadBox) dom.preloadBox.classList.remove('done');
-    if (dom.btnRetryLoad) dom.btnRetryLoad.classList.add('hidden');
+    if (dom.btnRetryLoad) {
+      dom.btnRetryLoad.classList.add('hidden');
+      dom.btnRetryLoad.textContent = '重试加载';
+    }
 
     var imgDone = 0;
     var imgTotal = 6;
@@ -2773,70 +2776,118 @@
     var audTotal = 16;
     updatePreloadUi(0, imgTotal, 0, audTotal);
 
+    function handlePreloadRetry() {
+      var total = (imgTotal || 6) + (audTotal || 16);
+      var done = clamp(imgDone + audDone, 0, total);
+      updatePreloadUi(
+        imgDone,
+        imgTotal,
+        audDone,
+        audTotal,
+        '网络波动，正在自动切换线路重试 (' + done + '/' + total + ')...'
+      );
+    }
+
+    // Stage 1: Load all 6 core visuals first with full bandwidth
     var pImg;
     if (SGB.Renderer && typeof SGB.Renderer.preloadAll === 'function') {
       pImg = SGB.Renderer.preloadAll(function (d, t) {
         imgDone = d;
         if (t > 0) imgTotal = t;
         updatePreloadUi(imgDone, imgTotal, audDone, audTotal);
-      }, !!forceRetry);
+      }, !!forceRetry, { onRetry: handlePreloadRetry });
     } else {
       imgDone = imgTotal;
       pImg = Promise.resolve({ ok: true, loaded: imgTotal, total: imgTotal, failed: [] });
     }
 
-    var pAud;
-    var audio = getAudio();
-    if (audio && typeof audio.preloadAll === 'function') {
-      pAud = audio.preloadAll(function (d, t) {
-        audDone = d;
-        if (t > 0) audTotal = t;
-        updatePreloadUi(imgDone, imgTotal, audDone, audTotal);
-      }, !!forceRetry);
-    } else {
-      audDone = audTotal;
-      pAud = Promise.resolve({ ok: true, loaded: audTotal, total: audTotal });
-    }
-
-    return Promise.all([pImg, pAud]).then(function (results) {
-      preloadInFlight = false;
-      var imgRes = results[0] || { ok: true, loaded: imgTotal, total: imgTotal };
-      var audRes = results[1] || { ok: true, loaded: audTotal, total: audTotal };
-      var finalTotal = (imgRes.total || imgTotal) + (audRes.total || audTotal);
-      var finalLoaded = (imgRes.loaded !== undefined ? imgRes.loaded : imgDone) +
-                        (audRes.loaded !== undefined ? audRes.loaded : audDone);
+    return pImg.then(function (imgResRaw) {
+      var imgRes = imgResRaw || { ok: true, loaded: imgTotal, total: imgTotal, failed: [] };
+      imgDone = (imgRes.loaded !== undefined) ? imgRes.loaded : imgDone;
+      if (imgRes.total > 0) imgTotal = imgRes.total;
 
       if (imgRes.ok === false) {
+        preloadInFlight = false;
         assetsReady = false;
         if (dom.btnStart) dom.btnStart.disabled = true;
         if (dom.startBtnText) dom.startBtnText.textContent = '加载失败，请重试';
         if (dom.preloadText) dom.preloadText.textContent = '核心画面素材装载失败，请点击重试';
-        if (dom.btnRetryLoad) dom.btnRetryLoad.classList.remove('hidden');
-        return { ok: false, imgRes: imgRes, audRes: audRes };
+        if (dom.btnRetryLoad) {
+          dom.btnRetryLoad.textContent = '重试加载';
+          dom.btnRetryLoad.classList.remove('hidden');
+        }
+        return { ok: false, imgRes: imgRes };
       }
 
-      assetsReady = true;
-      if (dom.preloadText) {
-        dom.preloadText.textContent = '全套素材装载完毕 (' + finalLoaded + '/' + finalTotal + ')';
-      }
-      if (dom.preloadPct) dom.preloadPct.textContent = '100%';
-      if (dom.preloadBarFill) dom.preloadBarFill.style.transform = 'scaleX(1)';
-      if (dom.preloadBox) dom.preloadBox.classList.add('done');
-      if (dom.startOverlay) dom.startOverlay.classList.add('assets-ready');
-      if (dom.btnRetryLoad) dom.btnRetryLoad.classList.add('hidden');
-      if (dom.btnStart) dom.btnStart.disabled = false;
-      if (dom.startBtnText) dom.startBtnText.textContent = '开始激战';
-
+      // Immediately render live BOSS & hand-painted stage behind #startOverlay as soon as Stage 1 finishes
       syncCanvasResolution();
       renderFrame();
-      return { ok: true, loaded: finalLoaded, total: finalTotal };
+
+      // Stage 2: Load all 16 real acoustic MP3s via resilient pool + CDN failover + Cache API
+      var audio = getAudio();
+      var pAud;
+      if (audio && typeof audio.preloadAll === 'function') {
+        pAud = audio.preloadAll(function (d, t) {
+          audDone = d;
+          if (t > 0) audTotal = t;
+          updatePreloadUi(imgDone, imgTotal, audDone, audTotal);
+        }, !!forceRetry, { onRetry: handlePreloadRetry });
+      } else {
+        audDone = audTotal;
+        pAud = Promise.resolve({ ok: true, loaded: audTotal, total: audTotal, failed: [] });
+      }
+
+      return pAud.then(function (audResRaw) {
+        preloadInFlight = false;
+        var audRes = audResRaw || { ok: true, loaded: audTotal, total: audTotal, failed: [] };
+        var finalImgLoaded = (imgRes.loaded !== undefined) ? imgRes.loaded : imgDone;
+        var finalAudLoaded = (audRes.loaded !== undefined) ? audRes.loaded : audDone;
+        var finalTotal = (imgRes.total || imgTotal) + (audRes.total || audTotal);
+        var finalLoaded = clamp(finalImgLoaded + finalAudLoaded, 0, finalTotal);
+        var audMissed = (audRes.ok === false) || (Array.isArray(audRes.failed) && audRes.failed.length > 0);
+
+        assetsReady = true;
+        if (dom.startOverlay) dom.startOverlay.classList.add('assets-ready');
+        if (dom.btnStart) dom.btnStart.disabled = false;
+        if (dom.startBtnText) dom.startBtnText.textContent = '开始激战';
+
+        if (audMissed) {
+          updatePreloadUi(
+            finalImgLoaded,
+            imgRes.total || imgTotal,
+            finalAudLoaded,
+            audRes.total || audTotal,
+            '画面已就绪，部分音效待补载 (' + finalLoaded + '/' + finalTotal + ')'
+          );
+          if (dom.preloadBox) dom.preloadBox.classList.remove('done');
+          if (dom.btnRetryLoad) {
+            dom.btnRetryLoad.textContent = '补载缺失音效';
+            dom.btnRetryLoad.classList.remove('hidden');
+          }
+        } else {
+          if (dom.preloadText) {
+            dom.preloadText.textContent = '全套素材装载完毕 (' + finalLoaded + '/' + finalTotal + ')';
+          }
+          if (dom.preloadPct) dom.preloadPct.textContent = '100%';
+          if (dom.preloadBarFill) dom.preloadBarFill.style.transform = 'scaleX(1)';
+          if (dom.preloadBox) dom.preloadBox.classList.add('done');
+          if (dom.btnRetryLoad) dom.btnRetryLoad.classList.add('hidden');
+        }
+
+        syncCanvasResolution();
+        renderFrame();
+        return { ok: true, loaded: finalLoaded, total: finalTotal, audMissed: audMissed };
+      });
     }).catch(function () {
       preloadInFlight = false;
       assetsReady = false;
       if (dom.btnStart) dom.btnStart.disabled = true;
       if (dom.startBtnText) dom.startBtnText.textContent = '加载失败，请重试';
       if (dom.preloadText) dom.preloadText.textContent = '素材装载中断，请点击重试';
-      if (dom.btnRetryLoad) dom.btnRetryLoad.classList.remove('hidden');
+      if (dom.btnRetryLoad) {
+        dom.btnRetryLoad.textContent = '重试加载';
+        dom.btnRetryLoad.classList.remove('hidden');
+      }
       return { ok: false };
     });
   }

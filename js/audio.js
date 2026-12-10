@@ -48,9 +48,30 @@
 
   var PHASE_RATES = { 1: 1.0, 2: 1.04, 3: 1.08 };
   var PHASE_BGM_GAINS = { 1: 0.25, 2: 0.28, 3: 0.31 };
-  var AUDIO_KEYS = Object.keys(AUDIO_FILES);
+  // Load small SFX first, large bgm_jazz.mp3 last so SFX never stall behind BGM
+  var AUDIO_KEYS = [
+    'sfx_click',
+    'sfx_pop',
+    'sfx_thwack',
+    'sfx_thud',
+    'sfx_jump',
+    'sfx_whoosh',
+    'sfx_slam',
+    'sfx_boing',
+    'sfx_brass_hit',
+    'sfx_chime',
+    'sfx_parry',
+    'sfx_steam',
+    'sfx_crash',
+    'sfx_bell',
+    'sfx_brass_roar',
+    'bgm_jazz'
+  ];
   var TOTAL_AUDIO_COUNT = AUDIO_KEYS.length;
-  var FETCH_TIMEOUT_MS = 8000;
+  var AUDIO_CONCURRENCY = 4;
+  var SFX_TIMEOUT_MS = 14000;
+  var BGM_TIMEOUT_MS = 22000;
+  var FETCH_RETRIES = 4;
 
   var ctx = null;
   var compressor = null;
@@ -242,7 +263,7 @@
     });
   }
 
-  function fetchAsset(key, forceRetry) {
+  function fetchAsset(key, forceRetry, opts) {
     if (decodedBuffers[key] || rawBuffers[key]) {
       if (ctx && rawBuffers[key] && !decodedBuffers[key]) {
         decodeRaw(key, rawBuffers[key]);
@@ -266,16 +287,29 @@
     }
 
     delete failedMap[key];
-    var retryUrl = url + (url.indexOf('?') === -1 ? '?retry=1' : '&retry=1');
+    var timeoutMs = key === 'bgm_jazz' ? BGM_TIMEOUT_MS : SFX_TIMEOUT_MS;
+    var onRetry = opts && typeof opts.onRetry === 'function' ? opts.onRetry : null;
+    var net = SGB.Net;
+    var fetchTask;
 
-    var p = fetchOnce(url, FETCH_TIMEOUT_MS)
-      .catch(function () {
-        return new Promise(function (resolve) {
-          setTimeout(resolve, 120);
-        }).then(function () {
-          return fetchOnce(retryUrl, FETCH_TIMEOUT_MS);
-        });
-      })
+    if (net && typeof net.fetchArrayBufferResilient === 'function') {
+      fetchTask = net.fetchArrayBufferResilient(url, {
+        retries: FETCH_RETRIES,
+        timeoutMs: timeoutMs,
+        onRetry: onRetry
+      });
+    } else {
+      var retryUrl = url + (url.indexOf('?') === -1 ? '?retry=1' : '&retry=1');
+      fetchTask = fetchOnce(url, timeoutMs).catch(function () {
+        if (onRetry) {
+          try { onRetry(1, retryUrl, url); } catch (_) {}
+        }
+        return new Promise(function (resolve) { setTimeout(resolve, 250); })
+          .then(function () { return fetchOnce(retryUrl, timeoutMs); });
+      });
+    }
+
+    var p = fetchTask
       .then(function (buf) {
         rawBuffers[key] = buf;
         delete failedMap[key];
@@ -313,7 +347,20 @@
     };
   }
 
-  function runPreloadAll(onProgress, forceRetry) {
+  function runPoolFallback(items, concurrency, fn) {
+    var idx = 0;
+    var limit = Math.max(1, Math.min(items.length, concurrency));
+    function worker() {
+      if (idx >= items.length) return Promise.resolve();
+      var i = idx++;
+      return Promise.resolve().then(function () { return fn(items[i], i); }).then(worker);
+    }
+    var ws = [];
+    for (var w = 0; w < limit; w++) ws.push(worker());
+    return Promise.all(ws);
+  }
+
+  function runPreloadAll(onProgress, forceRetry, opts) {
     prefetchStarted = true;
     var listener = (typeof onProgress === 'function') ? onProgress : null;
 
@@ -329,10 +376,9 @@
       }
     }
 
+    var alreadyDone = countSettled();
     if (listener) {
       progressListeners.push(listener);
-      // Report any already-settled entries immediately so UI bar reflects real progress
-      var alreadyDone = countSettled();
       if (alreadyDone > 0) {
         try { listener(alreadyDone, TOTAL_AUDIO_COUNT); } catch (_) {}
       }
@@ -343,18 +389,21 @@
         if (listener) {
           var idx = progressListeners.indexOf(listener);
           if (idx !== -1) progressListeners.splice(idx, 1);
-          try { listener(TOTAL_AUDIO_COUNT, TOTAL_AUDIO_COUNT); } catch (_) {}
+          if (alreadyDone < TOTAL_AUDIO_COUNT) {
+            try { listener(TOTAL_AUDIO_COUNT, TOTAL_AUDIO_COUNT); } catch (_) {}
+          }
         }
         return res;
       });
     }
 
-    var tasks = [];
-    for (var i = 0; i < AUDIO_KEYS.length; i++) {
-      tasks.push(fetchAsset(AUDIO_KEYS[i], Boolean(forceRetry)));
-    }
+    var poolFn = (SGB.Net && typeof SGB.Net.runPool === 'function')
+      ? SGB.Net.runPool
+      : runPoolFallback;
 
-    preloadPromise = Promise.all(tasks).then(function () {
+    preloadPromise = poolFn(AUDIO_KEYS, AUDIO_CONCURRENCY, function (key) {
+      return fetchAsset(key, Boolean(forceRetry), opts);
+    }).then(function () {
       preloadFinished = true;
       var stats = buildPreloadStats();
       notifyProgress();
@@ -365,10 +414,6 @@
     return preloadPromise;
   }
 
-  function prefetchAll() {
-    runPreloadAll(null, false);
-  }
-
   function decodeCached() {
     if (!ctx) return;
     for (var i = 0; i < AUDIO_KEYS.length; i++) {
@@ -377,7 +422,7 @@
         if (rawBuffers[k]) {
           decodeRaw(k, rawBuffers[k]);
         } else {
-          fetchAsset(k, false);
+          fetchAsset(k, false, null);
         }
       }
     }
@@ -509,20 +554,9 @@
     });
   }
 
-  // Kick off background fetch of real-recorded MP3 bytes so playback is instant on first tap
-  if (typeof global.fetch === 'function' && typeof document !== 'undefined') {
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', function () {
-        if (!prefetchStarted) prefetchAll();
-      });
-    } else {
-      prefetchAll();
-    }
-  }
-
   var AudioEngine = {
-    preloadAll: function (onProgress, forceRetry) {
-      return runPreloadAll(onProgress, Boolean(forceRetry));
+    preloadAll: function (onProgress, forceRetry, opts) {
+      return runPreloadAll(onProgress, Boolean(forceRetry), opts);
     },
 
     getPreloadStats: function () {

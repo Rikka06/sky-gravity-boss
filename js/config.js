@@ -95,4 +95,321 @@
   };
 
   SGB.STORAGE_KEY = 'sgb_cuphead_best_v1';
+
+  // Resilient asset loader: bounded concurrency, Cache API persistence, multi-CDN failover
+  var NET_CACHE_NAME = 'sgb-assets-v6';
+  var NET_BACKOFF_MS = [0, 350, 900, 1800, 3000];
+  var GH_REPO_SLUG = 'Rikka06/sky-gravity-boss@main';
+
+  function stripLeadingSlash(relPath) {
+    return String(relPath || '').replace(/^\.?\//, '');
+  }
+
+  function guessMime(relPath) {
+    var low = String(relPath || '').toLowerCase().split('?')[0];
+    if (low.indexOf('.webp') === low.length - 5) return 'image/webp';
+    if (low.indexOf('.png') === low.length - 4) return 'image/png';
+    if (low.indexOf('.jpg') === low.length - 4 || low.indexOf('.jpeg') === low.length - 5) return 'image/jpeg';
+    if (low.indexOf('.mp3') === low.length - 4) return 'audio/mpeg';
+    if (low.indexOf('.ogg') === low.length - 4) return 'audio/ogg';
+    return 'application/octet-stream';
+  }
+
+  function buildCandidates(relPath) {
+    var clean = stripLeadingSlash(relPath);
+    var sep = relPath.indexOf('?') === -1 ? '?' : '&';
+    var isGhPages = typeof global.location !== 'undefined' &&
+      global.location &&
+      /github\.io$/i.test(String(global.location.hostname || ''));
+
+    if (isGhPages) {
+      return [
+        relPath,
+        'https://cdn.jsdelivr.net/gh/' + GH_REPO_SLUG + '/' + clean,
+        'https://fastly.jsdelivr.net/gh/' + GH_REPO_SLUG + '/' + clean,
+        relPath + sep + 'r=3',
+        relPath + sep + 'r=4'
+      ];
+    }
+    return [
+      relPath,
+      relPath + sep + 'r=1',
+      relPath + sep + 'r=2',
+      relPath + sep + 'r=3',
+      relPath + sep + 'r=4'
+    ];
+  }
+
+  function runPool(items, concurrency, fn) {
+    var list = Array.isArray(items) ? items : [];
+    var len = list.length;
+    if (len === 0) return Promise.resolve([]);
+    var limit = Math.max(1, Math.min(len, Number(concurrency) || 1));
+    var results = new Array(len);
+    var nextIdx = 0;
+
+    function worker() {
+      if (nextIdx >= len) return Promise.resolve();
+      var idx = nextIdx++;
+      return Promise.resolve()
+        .then(function () { return fn(list[idx], idx); })
+        .then(function (val) {
+          results[idx] = val;
+          return worker();
+        });
+    }
+
+    var workers = [];
+    for (var w = 0; w < limit; w++) {
+      workers.push(worker());
+    }
+    return Promise.all(workers).then(function () {
+      return results;
+    });
+  }
+
+  function readFromCache(cacheKey) {
+    if (!global.caches || typeof global.caches.open !== 'function') {
+      return Promise.resolve(null);
+    }
+    try {
+      return global.caches.open(NET_CACHE_NAME)
+        .then(function (cache) { return cache.match(cacheKey); })
+        .then(function (resp) {
+          if (!resp || !resp.ok) return null;
+          return resp.arrayBuffer();
+        })
+        .then(function (buf) {
+          return (buf && buf.byteLength > 0) ? buf : null;
+        })
+        .catch(function () { return null; });
+    } catch (_) {
+      return Promise.resolve(null);
+    }
+  }
+
+  function writeToCache(cacheKey, buf, relPath) {
+    if (!global.caches || typeof global.caches.open !== 'function' || typeof global.Response !== 'function') {
+      return;
+    }
+    try {
+      var copy = buf.slice(0);
+      var resp = new global.Response(copy, {
+        status: 200,
+        headers: { 'Content-Type': guessMime(relPath) }
+      });
+      global.caches.open(NET_CACHE_NAME)
+        .then(function (cache) { return cache.put(cacheKey, resp); })
+        .catch(function () {});
+    } catch (_) {}
+  }
+
+  function fetchBufferOnce(url, timeoutMs) {
+    return new Promise(function (resolve, reject) {
+      var settled = false;
+      var controller = (typeof global.AbortController === 'function')
+        ? new global.AbortController()
+        : null;
+      var timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        if (controller) {
+          try { controller.abort(); } catch (_) {}
+        }
+        reject(new Error('Fetch timeout: ' + url));
+      }, timeoutMs);
+
+      var isExternal = /^https?:\/\//i.test(url);
+      var fetchOpts = { mode: isExternal ? 'cors' : 'same-origin' };
+      if (controller) fetchOpts.signal = controller.signal;
+
+      var p;
+      try {
+        p = global.fetch(url, fetchOpts);
+      } catch (err) {
+        clearTimeout(timer);
+        reject(err);
+        return;
+      }
+
+      Promise.resolve(p)
+        .then(function (res) {
+          if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : 0));
+          return res.arrayBuffer();
+        })
+        .then(function (buf) {
+          if (settled) return;
+          if (!buf || buf.byteLength === 0) throw new Error('Empty response');
+          settled = true;
+          clearTimeout(timer);
+          resolve(buf);
+        })
+        .catch(function (err) {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          reject(err);
+        });
+    });
+  }
+
+  function delayMs(ms) {
+    if (!ms || ms <= 0) return Promise.resolve();
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+  }
+
+  function fetchArrayBufferResilient(relPath, opts) {
+    var o = opts || {};
+    var retries = o.retries !== undefined ? o.retries : 4;
+    var timeoutMs = o.timeoutMs !== undefined ? o.timeoutMs : 16000;
+    var onRetry = typeof o.onRetry === 'function' ? o.onRetry : null;
+    var cacheKey = stripLeadingSlash(relPath);
+
+    return readFromCache(cacheKey).then(function (cachedBuf) {
+      if (cachedBuf) return cachedBuf;
+      if (typeof global.fetch !== 'function') {
+        return Promise.reject(new Error('fetch unavailable'));
+      }
+
+      var candidates = buildCandidates(relPath);
+      var attempt = 0;
+
+      function tryNext() {
+        var url = candidates[Math.min(attempt, candidates.length - 1)];
+        var wait = attempt > 0
+          ? NET_BACKOFF_MS[Math.min(attempt, NET_BACKOFF_MS.length - 1)]
+          : 0;
+
+        return delayMs(wait).then(function () {
+          if (attempt > 0 && onRetry) {
+            try { onRetry(attempt, url, relPath); } catch (_) {}
+          }
+          return fetchBufferOnce(url, timeoutMs);
+        }).then(function (buf) {
+          writeToCache(cacheKey, buf, relPath);
+          return buf;
+        }).catch(function (err) {
+          attempt++;
+          if (attempt <= retries) {
+            return tryNext();
+          }
+          throw err;
+        });
+      }
+
+      return tryNext();
+    });
+  }
+
+  function decodeLoadedImage(img) {
+    if (img && typeof img.decode === 'function') {
+      return img.decode().catch(function () {}).then(function () { return img; });
+    }
+    return Promise.resolve(img);
+  }
+
+  function loadImageDirectFallback(relPath, retries, timeoutMs, onRetry) {
+    var candidates = buildCandidates(relPath);
+    var attempt = 0;
+
+    function tryDirect() {
+      var url = candidates[Math.min(attempt, candidates.length - 1)];
+      var wait = attempt > 0
+        ? NET_BACKOFF_MS[Math.min(attempt, NET_BACKOFF_MS.length - 1)]
+        : 0;
+
+      return delayMs(wait).then(function () {
+        if (attempt > 0 && onRetry) {
+          try { onRetry(attempt, url, relPath); } catch (_) {}
+        }
+        return new Promise(function (resolve, reject) {
+          var img = new global.Image();
+          var settled = false;
+          var timer = setTimeout(function () {
+            if (settled) return;
+            settled = true;
+            img.onload = img.onerror = null;
+            reject(new Error('Image timeout: ' + url));
+          }, timeoutMs);
+
+          if (/^https?:\/\//i.test(url)) {
+            img.crossOrigin = 'anonymous';
+          }
+          img.onload = function () {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            decodeLoadedImage(img).then(resolve);
+          };
+          img.onerror = function () {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            reject(new Error('Image load error: ' + url));
+          };
+          img.src = url;
+        });
+      }).catch(function (err) {
+        attempt++;
+        if (attempt <= retries) return tryDirect();
+        throw err;
+      });
+    }
+
+    return tryDirect();
+  }
+
+  function loadImageResilient(relPath, opts) {
+    var o = opts || {};
+    var retries = o.retries !== undefined ? o.retries : 4;
+    var timeoutMs = o.timeoutMs !== undefined ? o.timeoutMs : 18000;
+    var onRetry = typeof o.onRetry === 'function' ? o.onRetry : null;
+    var isFileProto = typeof global.location !== 'undefined' &&
+      global.location &&
+      global.location.protocol === 'file:';
+
+    var canBlobFetch = !isFileProto &&
+      typeof global.fetch === 'function' &&
+      typeof global.Blob === 'function' &&
+      global.URL &&
+      typeof global.URL.createObjectURL === 'function';
+
+    if (!canBlobFetch) {
+      return loadImageDirectFallback(relPath, retries, timeoutMs, onRetry);
+    }
+
+    return fetchArrayBufferResilient(relPath, {
+      retries: retries,
+      timeoutMs: timeoutMs,
+      onRetry: onRetry
+    }).then(function (buf) {
+      return new Promise(function (resolve, reject) {
+        var blob = new global.Blob([buf], { type: guessMime(relPath) });
+        var blobUrl = global.URL.createObjectURL(blob);
+        var img = new global.Image();
+        function cleanup() {
+          try { global.URL.revokeObjectURL(blobUrl); } catch (_) {}
+        }
+        img.onload = function () {
+          decodeLoadedImage(img).then(function (readyImg) {
+            cleanup();
+            resolve(readyImg);
+          });
+        };
+        img.onerror = function () {
+          cleanup();
+          reject(new Error('Blob image decode error: ' + relPath));
+        };
+        img.src = blobUrl;
+      });
+    });
+  }
+
+  SGB.Net = {
+    CACHE_NAME: NET_CACHE_NAME,
+    buildCandidates: buildCandidates,
+    runPool: runPool,
+    fetchArrayBufferResilient: fetchArrayBufferResilient,
+    loadImageResilient: loadImageResilient
+  };
 })(window);
