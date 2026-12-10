@@ -1,0 +1,2146 @@
+/* ==========================================================================
+   Sky Gravity Boss - 1930s Cuphead / Inkwell Theater UI Stylesheet
+   Mobile-first responsive layout (390x844 portrait + 844x390 landscape)
+   ========================================================================== */
+
+:root {
+  --ink: #140d0a;
+  --ink-soft: #2c1e18;
+  --parchment: #f6ead4;
+  --parchment-mid: #ebd7b2;
+  --parchment-deep: #d6ba88;
+  --vermilion: #dc2626;
+  --vermilion-dark: #991b1b;
+  --vermilion-light: #ef4444;
+  --gold: #f5b82e;
+  --gold-bright: #fde68a;
+  --gold-deep: #b45309;
+  --cyan: #38bdf8;
+  --cyan-deep: #0284c7;
+  --parry-pink: #ff5ea8;
+  --parry-core: #ffd6ea;
+  --theater-bg: #160d0a;
+  --theater-glow: #301a12;
+
+  --font-display: "Georgia", "Times New Roman", "Songti SC", "STSong", "PingFang SC", "Microsoft YaHei", serif;
+  --font-ui: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+
+  --ink-border: 3px solid var(--ink);
+  --ink-border-sm: 2px solid var(--ink);
+  --ink-shadow: 4px 4px 0 var(--ink);
+  --ink-shadow-sm: 2px 2px 0 var(--ink);
+  --ink-shadow-lg: 6px 6px 0 var(--ink);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--theater-bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  touch-action: none;
+}
+
+button {
+  font-family: inherit;
+  color: inherit;
+  border: none;
+  background: none;
+  outline: none;
+}
+
+button:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ==========================================================================
+   Viewport & 1930s Theater Backdrop
+   ========================================================================== */
+
+.viewport {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background-color: var(--theater-bg);
+  background-image:
+    radial-gradient(ellipse at 50% 34%, rgba(120, 48, 28, 0.42) 0%, rgba(22, 13, 10, 0.92) 72%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 224, 178, 0.03) 0px,
+      rgba(255, 224, 178, 0.03) 18px,
+      rgba(0, 0, 0, 0.14) 18px,
+      rgba(0, 0, 0, 0.14) 36px
+    );
+  overflow: hidden;
+}
+
+/* Portrait-only theater marquee nameplate (hidden in landscape) */
+.portrait-marquee {
+  display: none;
+}
+
+/* ==========================================================================
+   Strict 16:9 Stage & Canvas
+   ========================================================================== */
+
+.stage {
+  position: relative;
+  width: min(100vw, calc(100dvh * 16 / 9));
+  height: min(100dvh, calc(100vw * 9 / 16));
+  aspect-ratio: 16 / 9;
+  background: #1b1210;
+  border: var(--ink-border);
+  border-radius: 10px;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow:
+    0 0 0 2px var(--gold-deep),
+    0 0 0 5px var(--ink),
+    0 18px 46px rgba(0, 0, 0, 0.72);
+}
+
+canvas#gameCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ==========================================================================
+   Top HUD inside Stage (3 clean non-overlapping sections)
+   ========================================================================== */
+
+.hud {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+/* Left: HP Badge + 5-Card Super Meter + Compact Stats */
+.hud-left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.hud-vitals {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hp-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  height: 26px;
+  padding: 0 9px;
+  background: var(--parchment);
+  color: var(--ink);
+  border: var(--ink-border-sm);
+  border-radius: 6px;
+  box-shadow: var(--ink-shadow-sm);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+.hp-badge.hp-low {
+  background: var(--vermilion);
+  color: var(--parchment);
+  animation: hpLowPulse 0.65s ease-in-out infinite;
+}
+
+@keyframes hpLowPulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: var(--ink-shadow-sm), 0 0 0 0 rgba(220, 38, 38, 0.7);
+  }
+  50% {
+    transform: scale(1.06);
+    box-shadow: var(--ink-shadow-sm), 0 0 12px 2px rgba(239, 68, 68, 0.9);
+  }
+}
+
+/* Cuphead 5-Card Super Meter */
+.cards-meter {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 3px;
+  padding: 2px 4px;
+  background: rgba(20, 13, 10, 0.72);
+  border: var(--ink-border-sm);
+  border-radius: 6px;
+  box-shadow: var(--ink-shadow-sm);
+}
+
+.card-slot {
+  position: relative;
+  width: 13px;
+  height: 20px;
+  border-radius: 3px;
+  background: #2b1d17;
+  border: 1.5px solid var(--ink);
+  overflow: hidden;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.card-slot .card-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0%;
+  background: linear-gradient(180deg, #7dd3fc 0%, var(--cyan) 100%);
+  transition: height 0.08s linear;
+}
+
+.card-slot.full {
+  background: var(--parchment);
+  border-color: var(--ink);
+  transform: translateY(-2px) rotate(-3deg);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.card-slot.full:nth-child(even) {
+  transform: translateY(-2px) rotate(3deg);
+}
+
+.card-slot.full .card-fill {
+  height: 100% !important;
+  background: linear-gradient(180deg, var(--gold-bright) 0%, var(--gold) 58%, #e59a16 100%);
+}
+
+.card-slot.full::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  background: var(--parchment);
+  border: 1px solid var(--ink);
+  transform: translate(-50%, -50%) rotate(45deg);
+  z-index: 2;
+}
+
+.cards-meter.super-ready {
+  border-color: var(--gold);
+  animation: superCardsPulse 0.7s ease-in-out infinite;
+}
+
+.cards-meter.super-ready .card-slot.full {
+  animation: cardBounce 0.7s ease-in-out infinite;
+}
+
+@keyframes superCardsPulse {
+  0%, 100% {
+    box-shadow: var(--ink-shadow-sm), 0 0 8px rgba(245, 184, 46, 0.65);
+  }
+  50% {
+    box-shadow: var(--ink-shadow-sm), 0 0 18px rgba(253, 230, 138, 0.95);
+  }
+}
+
+@keyframes cardBounce {
+  0%, 100% {
+    transform: translateY(-2px) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(3deg);
+  }
+}
+
+.stats-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px;
+  width: fit-content;
+  border-radius: 5px;
+  background: rgba(20, 13, 10, 0.76);
+  border: 1.5px solid rgba(246, 234, 212, 0.35);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--parchment);
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.stats-row strong {
+  color: var(--gold-bright);
+  font-weight: 800;
+}
+
+.stats-row .stat-parry strong {
+  color: var(--parry-core);
+}
+
+/* Center: Vintage Boss Medallion & HP Bar */
+.boss-bar-wrap {
+  flex: 1;
+  max-width: 400px;
+  min-width: 140px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 5px;
+  background: var(--parchment);
+  color: var(--ink);
+  border: var(--ink-border-sm);
+  border-radius: 999px;
+  box-shadow: var(--ink-shadow-sm);
+}
+
+.boss-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--ink);
+  box-shadow: 0 0 0 2px var(--gold);
+  background: #2b1d17;
+  flex-shrink: 0;
+}
+
+.boss-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.boss-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 3px;
+  line-height: 1;
+}
+
+.boss-name {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--ink);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.phase-tag {
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--vermilion);
+  color: var(--parchment);
+  border: 1.5px solid var(--ink);
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.phase-tag[data-phase="2"] {
+  background: var(--gold);
+  color: var(--ink);
+}
+
+.phase-tag[data-phase="3"] {
+  background: #b91c1c;
+  color: var(--gold-bright);
+  box-shadow: 0 0 6px rgba(220, 38, 38, 0.75);
+}
+
+.hp-track {
+  position: relative;
+  width: 100%;
+  height: 9px;
+  border-radius: 999px;
+  background: #2a1b16;
+  border: 1.5px solid var(--ink);
+  overflow: hidden;
+  box-shadow: inset 0 2px 2px rgba(0, 0, 0, 0.45);
+}
+
+.hp-fill {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f87171 0%, var(--vermilion) 45%, #b91c1c 100%);
+  transition: width 0.12s linear;
+}
+
+.boss-phase-ticks {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.boss-phase-ticks .phase-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--ink);
+  box-shadow: 1px 0 0 rgba(246, 234, 212, 0.55);
+}
+
+.boss-phase-ticks .phase-tick.tick-p3 {
+  left: 33.33%;
+}
+
+.boss-phase-ticks .phase-tick.tick-p2 {
+  left: 66.66%;
+}
+
+/* Right: Vintage Ink Utility Buttons */
+.hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+  flex-shrink: 0;
+}
+
+.icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--parchment);
+  color: var(--ink);
+  border: var(--ink-border-sm);
+  box-shadow: var(--ink-shadow-sm);
+  cursor: pointer;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.12s ease;
+}
+
+.icon-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 var(--ink);
+  background: var(--gold);
+}
+
+.icon-btn svg {
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
+
+/* Skill Toast Comic Pill below HUD */
+.skill-toast {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-8px) rotate(-1deg);
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--ink);
+  border: var(--ink-border-sm);
+  box-shadow: var(--ink-shadow-sm);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 11;
+  white-space: nowrap;
+}
+
+.skill-toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0) rotate(-1deg);
+}
+
+/* ==========================================================================
+   Responsive Mobile Touch Controls (.touch-deck)
+   Default (Landscape): compact floating corners with slight translucency
+   ========================================================================== */
+
+.touch-deck {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0 max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 15;
+}
+
+/* Left Thumb Continuous 4-Way Arcade Slide D-Pad */
+.dpad-zone {
+  position: relative;
+  width: 132px;
+  height: 132px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  align-items: center;
+  justify-items: center;
+  padding: 4px;
+  border-radius: 50%;
+  background: rgba(246, 234, 212, 0.22);
+  border: 2px solid rgba(20, 13, 10, 0.72);
+  box-shadow: inset 0 0 0 2px rgba(245, 184, 46, 0.25);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.dpad-hub {
+  grid-column: 2;
+  grid-row: 2;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--parchment-deep);
+  border: 2px solid var(--ink);
+  box-shadow: inset 0 2px 3px rgba(20, 13, 10, 0.35);
+  pointer-events: none;
+}
+
+.dpad-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  background: rgba(246, 234, 212, 0.88);
+  color: var(--ink);
+  border: 2.5px solid var(--ink);
+  box-shadow: 2px 3px 0 var(--ink);
+  cursor: pointer;
+  touch-action: none;
+  transition: transform 0.06s ease, background-color 0.06s ease, box-shadow 0.06s ease;
+}
+
+.dpad-btn svg {
+  width: 15px;
+  height: 15px;
+  pointer-events: none;
+}
+
+.dpad-btn .ctrl-label {
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.dpad-up {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.dpad-left {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.dpad-right {
+  grid-column: 3;
+  grid-row: 2;
+}
+
+.dpad-down {
+  grid-column: 2;
+  grid-row: 3;
+}
+
+.dpad-btn.pressed,
+.dpad-btn:active {
+  background: var(--gold);
+  transform: translate(1px, 2px) scale(0.95);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+/* Right Thumb Action Cluster */
+.action-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.action-top-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.action-main-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.ctrl-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+  background: rgba(246, 234, 212, 0.9);
+  border: var(--ink-border);
+  box-shadow: 3px 4px 0 var(--ink);
+  cursor: pointer;
+  touch-action: none;
+  transition: transform 0.07s ease, box-shadow 0.07s ease, background-color 0.1s ease, filter 0.1s ease;
+}
+
+.ctrl-btn svg {
+  pointer-events: none;
+}
+
+.ctrl-btn .ctrl-label {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  line-height: 1.05;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.ctrl-btn.pressed,
+.ctrl-btn:active {
+  transform: translate(2px, 3px) scale(0.95);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+/* Auto-Fire Compact Toggle Pill */
+.ctrl-auto {
+  flex-direction: row;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border-width: 2.5px;
+  box-shadow: 2px 3px 0 var(--ink);
+  background: rgba(235, 215, 178, 0.84);
+  color: var(--ink-soft);
+}
+
+.ctrl-auto svg {
+  width: 13px;
+  height: 13px;
+}
+
+.ctrl-auto .auto-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #8c7b6b;
+  border: 1.5px solid var(--ink);
+  pointer-events: none;
+}
+
+.ctrl-auto.active {
+  background: rgba(56, 189, 248, 0.94);
+  color: var(--ink);
+}
+
+.ctrl-auto.active .auto-dot {
+  background: var(--gold-bright);
+  box-shadow: 0 0 6px var(--gold-bright);
+}
+
+/* EX / Super Button */
+.ctrl-ex {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background: rgba(235, 215, 178, 0.86);
+  gap: 2px;
+  padding: 4px;
+}
+
+.ctrl-ex svg {
+  width: 17px;
+  height: 17px;
+  opacity: 0.65;
+}
+
+.ctrl-ex #exLabel {
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.ex-card-badge {
+  position: absolute;
+  top: -7px;
+  right: -6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: var(--parchment);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: 1px 2px 0 var(--ink);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.ctrl-ex.ex-ready {
+  background: linear-gradient(180deg, #7dd3fc 0%, var(--cyan) 100%);
+  border-color: var(--ink);
+  box-shadow: 3px 4px 0 var(--ink), 0 0 12px rgba(56, 189, 248, 0.6);
+}
+
+.ctrl-ex.ex-ready svg {
+  opacity: 1;
+}
+
+.ctrl-ex.ex-ready .ex-card-badge {
+  background: var(--gold);
+}
+
+.ctrl-ex.super-ready {
+  background: linear-gradient(180deg, var(--gold-bright) 0%, var(--gold) 65%, #e59a16 100%);
+  border-color: var(--ink);
+  animation: superBtnPulse 0.65s ease-in-out infinite;
+}
+
+.ctrl-ex.super-ready .ex-card-badge {
+  background: var(--vermilion);
+  color: var(--parchment);
+}
+
+@keyframes superBtnPulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 3px 4px 0 var(--ink), 0 0 12px rgba(245, 184, 46, 0.8);
+  }
+  50% {
+    transform: scale(1.06);
+    box-shadow: 3px 4px 0 var(--ink), 0 0 22px rgba(253, 230, 138, 1);
+  }
+}
+
+/* Smoke Bomb Dash Button with --cd-pct Cooldown Ring/Fill */
+.ctrl-dash {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, var(--parchment) 0%, #dbeafe 100%);
+  overflow: hidden;
+  --cd-pct: 0%;
+}
+
+.ctrl-dash svg {
+  position: relative;
+  z-index: 2;
+  width: 20px;
+  height: 20px;
+}
+
+.ctrl-dash .ctrl-label {
+  position: relative;
+  z-index: 2;
+}
+
+.ctrl-dash::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    rgba(20, 13, 10, 0.62) var(--cd-pct, 0%),
+    rgba(20, 13, 10, 0.08) var(--cd-pct, 0%)
+  );
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+  transition: opacity 0.08s linear;
+}
+
+.ctrl-dash.cooling {
+  background: var(--parchment-mid);
+  filter: saturate(0.45);
+}
+
+.ctrl-dash.cooling::after {
+  opacity: 1;
+}
+
+/* Jump / Parry Large Primary Button */
+.ctrl-jump {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, var(--gold-bright) 0%, var(--gold) 100%);
+  color: var(--ink);
+}
+
+.ctrl-jump svg {
+  width: 24px;
+  height: 24px;
+}
+
+.ctrl-jump .ctrl-label {
+  font-size: 10px;
+  margin-top: 1px;
+}
+
+.ctrl-jump.parry-flash {
+  background: linear-gradient(180deg, var(--parry-core) 0%, var(--parry-pink) 100%);
+  color: var(--ink);
+  animation: parryButtonFlash 0.34s ease-out;
+}
+
+@keyframes parryButtonFlash {
+  0% {
+    transform: scale(1.12);
+    box-shadow: 3px 4px 0 var(--ink), 0 0 24px 6px rgba(255, 94, 168, 0.95);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 3px 4px 0 var(--ink), 0 0 0 0 rgba(255, 94, 168, 0);
+  }
+}
+
+/* ==========================================================================
+   Short Mobile Landscape (e.g. 844x390)
+   Strict 16:9 stage fills viewport height; controls float unobtrusively
+   ========================================================================== */
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .stage {
+    border-radius: 0;
+    border-top: 0;
+    border-bottom: 0;
+    box-shadow: 0 0 0 2px var(--ink);
+  }
+
+  .hud {
+    top: 6px;
+    left: 8px;
+    right: 8px;
+    gap: 6px;
+  }
+
+  .hp-badge {
+    min-width: 48px;
+    height: 24px;
+    font-size: 12px;
+    padding: 0 7px;
+  }
+
+  .card-slot {
+    width: 11px;
+    height: 18px;
+  }
+
+  .stats-row {
+    font-size: 10px;
+    padding: 1px 6px;
+  }
+
+  .boss-bar-wrap {
+    max-width: 340px;
+    padding: 3px 8px 3px 4px;
+    gap: 6px;
+  }
+
+  .boss-avatar {
+    width: 26px;
+    height: 26px;
+  }
+
+  .boss-name {
+    font-size: 11px;
+  }
+
+  .hp-track {
+    height: 8px;
+  }
+
+  .icon-btn {
+    width: 29px;
+    height: 29px;
+  }
+
+  .icon-btn svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .skill-toast {
+    top: 48px;
+    font-size: 11px;
+    padding: 3px 12px;
+  }
+
+  .touch-deck {
+    padding: 0 max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+
+  .dpad-zone {
+    width: 122px;
+    height: 122px;
+    background: rgba(246, 234, 212, 0.16);
+  }
+
+  .dpad-btn {
+    width: 37px;
+    height: 37px;
+    background: rgba(246, 234, 212, 0.82);
+  }
+
+  .action-zone {
+    gap: 6px;
+  }
+
+  .ctrl-btn {
+    opacity: 0.9;
+  }
+
+  .ctrl-btn.pressed,
+  .ctrl-btn:active {
+    opacity: 1;
+  }
+
+  .ctrl-ex {
+    width: 52px;
+    height: 50px;
+  }
+
+  .ctrl-dash {
+    width: 52px;
+    height: 52px;
+  }
+
+  .ctrl-jump {
+    width: 64px;
+    height: 64px;
+  }
+}
+
+/* ==========================================================================
+   Portrait Phone Layout (390x844 Handheld Cuphead Game-Deck!)
+   Strict 16:9 stage near upper-middle + dedicated deck cleanly BELOW stage
+   ========================================================================== */
+
+@media (orientation: portrait) {
+  .viewport {
+    justify-content: center;
+    gap: clamp(12px, 2.4dvh, 22px);
+    padding:
+      max(12px, env(safe-area-inset-top))
+      0
+      max(18px, env(safe-area-inset-bottom))
+      0;
+  }
+
+  .portrait-marquee {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: min(354px, 90vw);
+    padding: 6px 14px;
+    background: var(--parchment);
+    border: var(--ink-border-sm);
+    border-radius: 999px;
+    box-shadow: var(--ink-shadow-sm);
+    color: var(--ink);
+    flex-shrink: 0;
+  }
+
+  .marquee-star {
+    width: 12px;
+    height: 12px;
+    color: var(--vermilion);
+    flex-shrink: 0;
+  }
+
+  .marquee-text {
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: 0.14em;
+    white-space: nowrap;
+  }
+
+  .stage {
+    width: 100vw;
+    height: calc(100vw * 9 / 16);
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+    border-top: 3px solid var(--ink);
+    border-bottom: 3px solid var(--ink);
+    box-shadow:
+      0 -2px 0 var(--gold-deep),
+      0 2px 0 var(--gold-deep),
+      0 10px 28px rgba(0, 0, 0, 0.65);
+  }
+
+  /* Compact, crisp, zero-overlap Portrait HUD */
+  .hud {
+    top: 5px;
+    left: 6px;
+    right: 6px;
+    gap: 5px;
+  }
+
+  .hud-left {
+    gap: 3px;
+  }
+
+  .hud-vitals {
+    gap: 4px;
+  }
+
+  .hp-badge {
+    min-width: 40px;
+    height: 19px;
+    padding: 0 5px;
+    font-size: 10px;
+    border-width: 1.5px;
+    border-radius: 4px;
+    box-shadow: 1.5px 1.5px 0 var(--ink);
+  }
+
+  .cards-meter {
+    gap: 2px;
+    padding: 2px 3px;
+    border-width: 1.5px;
+    border-radius: 4px;
+    box-shadow: 1.5px 1.5px 0 var(--ink);
+  }
+
+  .card-slot {
+    width: 9px;
+    height: 14px;
+    border-width: 1px;
+    border-radius: 2px;
+  }
+
+  .card-slot.full::after {
+    width: 3.5px;
+    height: 3.5px;
+  }
+
+  .stats-row {
+    gap: 5px;
+    padding: 1px 5px;
+    font-size: 9px;
+    border-width: 1px;
+  }
+
+  .boss-bar-wrap {
+    min-width: 100px;
+    padding: 3px 7px 3px 4px;
+    gap: 5px;
+    border-width: 1.5px;
+    box-shadow: 1.5px 1.5px 0 var(--ink);
+  }
+
+  .boss-avatar {
+    width: 22px;
+    height: 22px;
+    border-width: 1.5px;
+    box-shadow: 0 0 0 1.5px var(--gold);
+  }
+
+  .boss-header {
+    gap: 4px;
+    margin-bottom: 2px;
+  }
+
+  .boss-name {
+    font-size: 9.5px;
+  }
+
+  .phase-tag {
+    padding: 1px 4px;
+    font-size: 7.5px;
+    border-width: 1px;
+  }
+
+  .hp-track {
+    height: 6px;
+    border-width: 1px;
+  }
+
+  .hud-actions {
+    gap: 3px;
+  }
+
+  .icon-btn {
+    width: 24px;
+    height: 24px;
+    border-width: 1.5px;
+    box-shadow: 1.5px 1.5px 0 var(--ink);
+  }
+
+  .icon-btn svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .skill-toast {
+    top: 39px;
+    font-size: 10px;
+    padding: 2px 10px;
+    border-width: 1.5px;
+  }
+
+  /* Dedicated Vintage Cuphead Handheld Deck cleanly BELOW .stage */
+  .touch-deck {
+    position: static;
+    width: min(376px, 95vw);
+    padding: 16px 14px 18px;
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: auto;
+    border-radius: 22px;
+    background-color: var(--parchment);
+    background-image:
+      radial-gradient(rgba(20, 13, 10, 0.08) 1px, transparent 1px);
+    background-size: 10px 10px;
+    border: var(--ink-border);
+    box-shadow:
+      inset 0 0 0 3px var(--parchment-mid),
+      inset 0 0 0 5px var(--ink),
+      0 8px 0 var(--ink),
+      0 14px 28px rgba(0, 0, 0, 0.55);
+  }
+
+  .dpad-zone {
+    width: 152px;
+    height: 152px;
+    background: var(--parchment-mid);
+    border: var(--ink-border);
+    box-shadow: inset 0 3px 6px rgba(20, 13, 10, 0.25);
+  }
+
+  .dpad-hub {
+    width: 28px;
+    height: 28px;
+  }
+
+  .dpad-btn {
+    width: 46px;
+    height: 46px;
+    background: var(--parchment);
+    border-width: 2.5px;
+    box-shadow: 2px 3px 0 var(--ink);
+  }
+
+  .dpad-btn svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .dpad-btn .ctrl-label {
+    font-size: 10px;
+  }
+
+  .action-zone {
+    gap: 10px;
+  }
+
+  .action-top-row {
+    gap: 8px;
+  }
+
+  .action-main-row {
+    gap: 12px;
+  }
+
+  .ctrl-auto {
+    height: 30px;
+    padding: 0 11px;
+  }
+
+  .ctrl-ex {
+    width: 60px;
+    height: 58px;
+  }
+
+  .ctrl-dash {
+    width: 62px;
+    height: 62px;
+  }
+
+  .ctrl-jump {
+    width: 78px;
+    height: 78px;
+  }
+
+  .ctrl-jump svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .ctrl-jump .ctrl-label {
+    font-size: 11px;
+  }
+}
+
+@media (orientation: portrait) and (max-height: 640px) {
+  .portrait-marquee {
+    display: none;
+  }
+
+  .touch-deck {
+    padding: 12px 12px 14px;
+  }
+}
+
+/* ==========================================================================
+   Full-Viewport Cuphead Parchment Overlays (position: fixed; inset: 0)
+   Safe in BOTH 390x844 Portrait and 844x390 Landscape!
+   ========================================================================== */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: radial-gradient(circle at 50% 45%, rgba(28, 15, 11, 0.72) 0%, rgba(12, 7, 5, 0.88) 100%);
+  transition: opacity 0.18s ease, visibility 0.18s ease;
+}
+
+.overlay.hidden {
+  display: flex !important;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Base 1930s Inked Parchment Card */
+.card-parchment {
+  position: relative;
+  width: min(400px, 94vw);
+  max-height: calc(100dvh - 20px);
+  overflow-y: auto;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background-color: var(--parchment);
+  background-image:
+    radial-gradient(rgba(20, 13, 10, 0.055) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(255, 250, 240, 0.55) 0%, rgba(214, 186, 136, 0.28) 100%);
+  background-size: 12px 12px, 100% 100%;
+  border: var(--ink-border);
+  box-shadow:
+    inset 0 0 0 3px var(--parchment),
+    inset 0 0 0 5px var(--ink),
+    var(--ink-shadow-lg),
+    0 20px 50px rgba(0, 0, 0, 0.72);
+  color: var(--ink);
+  text-align: center;
+}
+
+.card-ribbon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 3px 12px;
+  margin-bottom: 10px;
+  border-radius: 999px;
+  background: var(--vermilion);
+  color: var(--parchment);
+  border: var(--ink-border-sm);
+  box-shadow: var(--ink-shadow-sm);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+
+.card-ribbon.ribbon-gold {
+  background: var(--gold);
+  color: var(--ink);
+}
+
+.card-ribbon.ribbon-ink {
+  background: var(--ink);
+  color: var(--gold-bright);
+}
+
+/* Vintage Ink Buttons inside Overlays */
+.ink-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  border: var(--ink-border);
+  box-shadow: var(--ink-shadow);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.12s ease;
+  white-space: nowrap;
+}
+
+.ink-btn svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.ink-btn:active {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+.ink-btn-primary {
+  background: linear-gradient(180deg, var(--gold-bright) 0%, var(--gold) 100%);
+  color: var(--ink);
+}
+
+.ink-btn-danger {
+  background: linear-gradient(180deg, var(--vermilion-light) 0%, var(--vermilion) 100%);
+  color: var(--parchment);
+}
+
+.ink-btn-secondary {
+  background: var(--parchment-mid);
+  color: var(--ink);
+}
+
+.ink-btn-secondary.active {
+  background: var(--cyan);
+  color: var(--ink);
+}
+
+/* --------------------------------------------------------------------------
+   1. Start Contract Overlay (#startOverlay)
+   -------------------------------------------------------------------------- */
+
+.start-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.start-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.start-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.medallion-avatar {
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: var(--ink-border);
+  box-shadow: 0 0 0 3px var(--gold), 0 0 0 5px var(--ink), var(--ink-shadow-sm);
+  background: #2a1b16;
+  flex-shrink: 0;
+}
+
+.start-titles {
+  text-align: left;
+}
+
+.start-titles h1 {
+  font-family: var(--font-display);
+  font-size: clamp(20px, 5vw, 24px);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1.15;
+  color: var(--ink);
+  text-shadow: 1px 1px 0 var(--gold-bright);
+}
+
+.start-subtitle {
+  font-size: 11px;
+  font-weight: 700;
+  color: #5c4033;
+  margin-top: 2px;
+}
+
+.best-record-line {
+  width: 100%;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(20, 13, 10, 0.08);
+  border: 1.5px dashed var(--ink);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+
+.start-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.diff-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.diff-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--parchment-mid);
+  border: var(--ink-border-sm);
+  box-shadow: var(--ink-shadow-sm);
+  cursor: pointer;
+  transition: transform 0.08s ease, background-color 0.12s ease, box-shadow 0.08s ease;
+}
+
+.diff-btn .diff-title {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.diff-btn .diff-desc {
+  font-size: 10px;
+  font-weight: 700;
+  color: #5c4033;
+  margin-top: 1px;
+}
+
+.diff-btn.active {
+  background: var(--vermilion);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.diff-btn.active .diff-title {
+  color: var(--parchment);
+}
+
+.diff-btn.active .diff-desc {
+  color: var(--gold-bright);
+}
+
+.diff-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+.mechanic-tags {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.mech-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1.5px solid var(--ink);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.mech-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+  flex-shrink: 0;
+}
+
+.mech-dot.dot-cyan {
+  background: var(--cyan);
+}
+
+.mech-dot.dot-pink {
+  background: var(--parry-pink);
+}
+
+.mech-dot.dot-smoke {
+  background: #e2e8f0;
+}
+
+.mech-dot.dot-gold {
+  background: var(--gold);
+}
+
+.start-cta {
+  width: 100%;
+  padding: 11px 20px;
+  font-size: 16px;
+}
+
+/* --------------------------------------------------------------------------
+   2. Pause Overlay (#pauseOverlay)
+   -------------------------------------------------------------------------- */
+
+.pause-card {
+  width: min(360px, 90vw);
+}
+
+.pause-title {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  margin-bottom: 14px;
+}
+
+.pause-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.pause-grid-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.pause-actions .ink-btn {
+  width: 100%;
+  padding: 9px 12px;
+  font-size: 13px;
+}
+
+.pause-actions #btnResume {
+  padding: 11px 16px;
+  font-size: 15px;
+}
+
+/* --------------------------------------------------------------------------
+   3. Authentic Cuphead Death Card (#deathOverlay)
+   -------------------------------------------------------------------------- */
+
+.death-card {
+  width: min(420px, 94vw);
+}
+
+.death-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  text-align: left;
+}
+
+.death-avatar {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: var(--ink-border);
+  box-shadow: 0 0 0 3px var(--vermilion), 0 0 0 5px var(--ink), var(--ink-shadow-sm);
+  background: #2b1d17;
+  flex-shrink: 0;
+}
+
+.death-quote-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.death-quote {
+  position: relative;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #fff9ee;
+  border: var(--ink-border-sm);
+  box-shadow: var(--ink-shadow-sm);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.death-sub {
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--vermilion-dark);
+}
+
+/* Cuphead Iconic Boss Progress Track */
+.progress-section {
+  padding: 12px 14px 10px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: rgba(20, 13, 10, 0.07);
+  border: 2px solid var(--ink);
+}
+
+.progress-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--ink-soft);
+}
+
+.progress-pct-pill {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--gold-bright);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.progress-track {
+  position: relative;
+  width: calc(100% - 24px);
+  margin: 0 auto;
+  padding-top: 10px;
+  padding-bottom: 26px;
+}
+
+.progress-rail-clip {
+  position: relative;
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: #36241d;
+  border: 2px solid var(--ink);
+  overflow: hidden;
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.5);
+}
+
+.progress-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--gold) 0%, var(--vermilion-light) 100%);
+}
+
+.progress-markers {
+  position: absolute;
+  top: 10px;
+  left: 0;
+  right: 0;
+  height: 12px;
+  pointer-events: none;
+}
+
+.track-node {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.track-node::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--parchment);
+  border: 2px solid var(--ink);
+}
+
+.track-node.node-end::before {
+  background: var(--vermilion);
+}
+
+.track-node span {
+  position: absolute;
+  top: 19px;
+  font-size: 10px;
+  font-weight: 900;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.track-node.node-start { left: 0%; }
+.track-node.node-p2 { left: 34%; }
+.track-node.node-p3 { left: 67%; }
+.track-node.node-end { left: 100%; }
+
+.progress-player {
+  position: absolute;
+  top: 10px;
+  left: 0%;
+  width: 34px;
+  height: 34px;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 4;
+  filter: drop-shadow(0 2px 0 var(--ink));
+}
+
+.progress-hero-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.overlay-btn-row {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 10px;
+}
+
+.overlay-btn-row .ink-btn {
+  width: 100%;
+  padding: 10px 14px;
+  font-size: 14px;
+}
+
+/* --------------------------------------------------------------------------
+   4. Authentic Cuphead Victory Results Scorecard (#victoryOverlay)
+   -------------------------------------------------------------------------- */
+
+.victory-card {
+  width: min(420px, 94vw);
+}
+
+.victory-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.victory-hero-medallion {
+  width: 44px;
+  height: 44px;
+  padding: 3px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, var(--gold-bright) 0%, var(--gold) 100%);
+  border: 2.5px solid var(--ink);
+  box-shadow: var(--ink-shadow-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transform: rotate(-6deg);
+}
+
+.victory-hero-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.victory-title {
+  font-family: var(--font-display);
+  font-size: clamp(21px, 5vw, 26px);
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: var(--vermilion);
+  text-shadow: 2px 2px 0 var(--ink);
+  -webkit-text-stroke: 0.6px var(--ink);
+  margin: 0;
+}
+
+.victory-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.victory-right {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.score-ledger {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 252, 245, 0.65);
+  border: 2px solid var(--ink);
+}
+
+.score-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.score-label {
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.score-dots {
+  flex: 1;
+  border-bottom: 2px dotted rgba(20, 13, 10, 0.35);
+  transform: translateY(-3px);
+}
+
+.score-val {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.grade-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(245, 184, 46, 0.22);
+  border: 2px dashed var(--ink);
+}
+
+.grade-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.grade-caption-title {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+}
+
+.badge-new-best {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--vermilion);
+  color: var(--gold-bright);
+  border: 1.5px solid var(--ink);
+  box-shadow: 1.5px 1.5px 0 var(--ink);
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+.grade-stamp {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--parchment);
+  color: var(--vermilion);
+  border: 4px double var(--vermilion);
+  box-shadow: 0 0 0 2px var(--ink), 3px 3px 0 var(--ink);
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1;
+  transform: rotate(-10deg);
+}
+
+/* ==========================================================================
+   Short Landscape Overlay Adaptation (844x390: ZERO clipping, ZERO scroll!)
+   ========================================================================== */
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .overlay {
+    padding: 8px 16px;
+  }
+
+  .card-parchment {
+    padding: 12px 18px;
+    border-radius: 14px;
+    max-height: calc(100dvh - 16px);
+  }
+
+  .card-ribbon {
+    margin-bottom: 6px;
+    padding: 2px 10px;
+    font-size: 10px;
+  }
+
+  /* Start Contract -> Crisp 2-column horizontal vintage playbill */
+  .start-card {
+    width: min(690px, 92vw);
+  }
+
+  .start-layout {
+    display: grid;
+    grid-template-columns: 1fr 1.08fr;
+    gap: 16px;
+    align-items: center;
+  }
+
+  .start-hero {
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .start-header-row {
+    justify-content: flex-start;
+    gap: 10px;
+  }
+
+  .medallion-avatar {
+    width: 54px;
+    height: 54px;
+  }
+
+  .start-titles h1 {
+    font-size: 20px;
+  }
+
+  .best-record-line {
+    text-align: left;
+    font-size: 10.5px;
+    padding: 4px 8px;
+  }
+
+  .start-controls {
+    gap: 8px;
+  }
+
+  .diff-btn {
+    padding: 5px 8px;
+  }
+
+  .diff-btn .diff-title {
+    font-size: 13px;
+  }
+
+  .mech-tag {
+    padding: 4px 6px;
+    font-size: 10.5px;
+  }
+
+  .start-cta {
+    padding: 9px 16px;
+    font-size: 14px;
+  }
+
+  /* Pause Overlay -> Compact 2-column controls */
+  .pause-card {
+    width: min(500px, 88vw);
+  }
+
+  .pause-title {
+    font-size: 19px;
+    margin-bottom: 10px;
+  }
+
+  .pause-actions {
+    gap: 7px;
+  }
+
+  .pause-actions .ink-btn {
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+
+  /* Death Card -> Wide horizontal layout fitting comfortably inside 390px */
+  .death-card {
+    width: min(620px, 92vw);
+  }
+
+  .death-top {
+    margin-bottom: 10px;
+    gap: 10px;
+  }
+
+  .death-avatar {
+    width: 54px;
+    height: 54px;
+  }
+
+  .death-quote {
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+
+  .death-sub {
+    margin-top: 4px;
+    font-size: 10.5px;
+  }
+
+  .progress-section {
+    padding: 8px 14px 6px;
+    margin-bottom: 10px;
+  }
+
+  .progress-header {
+    margin-bottom: 10px;
+  }
+
+  .progress-track {
+    padding-bottom: 20px;
+  }
+
+  .progress-player {
+    width: 32px;
+    height: 32px;
+  }
+
+  .overlay-btn-row .ink-btn {
+    padding: 8px 14px;
+    font-size: 13px;
+  }
+
+  /* Victory Scorecard -> 2-column Cuphead tally & stamp */
+  .victory-card {
+    width: min(670px, 92vw);
+  }
+
+  .victory-header {
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .victory-hero-medallion {
+    width: 34px;
+    height: 34px;
+    padding: 2px;
+  }
+
+  .victory-title {
+    font-size: 20px;
+  }
+
+  .victory-layout {
+    display: grid;
+    grid-template-columns: 1.15fr 0.95fr;
+    gap: 14px;
+    align-items: center;
+  }
+
+  .score-ledger {
+    gap: 4px;
+    padding: 8px 10px;
+  }
+
+  .score-row {
+    font-size: 12px;
+  }
+
+  .score-val {
+    font-size: 13px;
+  }
+
+  .victory-right {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .grade-box {
+    padding: 6px 10px;
+    gap: 10px;
+  }
+
+  .grade-stamp {
+    width: 56px;
+    height: 56px;
+    font-size: 26px;
+  }
+}

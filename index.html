@@ -3,1546 +3,403 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>天降重力霸主 - 16:9 横版躲避战</title>
-  <style>
-    :root {
-      --glass-bg: rgba(255, 255, 255, 0.14);
-      --glass-bg-active: rgba(255, 255, 255, 0.30);
-      --glass-border: rgba(255, 255, 255, 0.32);
-      --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
-      --accent: #38bdf8;
-      --danger: #f43f5e;
-      --gold: #f59e0b;
-      --text: #f8fafc;
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      -webkit-tap-highlight-color: transparent;
-      user-select: none;
-      -webkit-user-select: none;
-    }
-
-    html, body {
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: #070b14;
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "PingFang SC", "Microsoft YaHei", sans-serif;
-      touch-action: none;
-    }
-
-    .viewport {
-      position: relative;
-      width: 100%;
-      height: 100dvh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-      background: radial-gradient(circle at 50% 35%, #162038 0%, #070b14 75%);
-    }
-
-    /* Strict 16:9 responsive stage */
-    .stage {
-      position: relative;
-      width: min(100vw, calc(100dvh * 16 / 9));
-      height: min(100dvh, calc(100vw * 9 / 16));
-      aspect-ratio: 16 / 9;
-      background: #0f172a;
-      border-radius: 14px;
-      overflow: hidden;
-      flex-shrink: 0;
-      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.10);
-    }
-
-    canvas#gameCanvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-    }
-
-    .glass {
-      background: var(--glass-bg);
-      backdrop-filter: blur(14px) saturate(160%);
-      -webkit-backdrop-filter: blur(14px) saturate(160%);
-      border: 1px solid var(--glass-border);
-      box-shadow: var(--glass-shadow);
-    }
-
-    /* Top HUD inside stage */
-    .hud {
-      position: absolute;
-      top: 8px;
-      left: 10px;
-      right: 10px;
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 8px;
-      pointer-events: none;
-      z-index: 10;
-    }
-
-    .hud-left {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      flex-shrink: 0;
-    }
-
-    .hearts-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 4px 8px;
-      border-radius: 999px;
-      width: fit-content;
-    }
-
-    .heart-icon {
-      width: 14px;
-      height: 14px;
-      transition: transform 0.2s ease, opacity 0.2s ease;
-    }
-
-    .heart-icon.lost {
-      opacity: 0.22;
-      transform: scale(0.8);
-    }
-
-    .stats-row {
-      display: flex;
-      gap: 8px;
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: 0.02em;
-      color: rgba(248, 250, 252, 0.88);
-      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
-      padding-left: 2px;
-    }
-
-    .boss-bar-wrap {
-      flex: 1;
-      max-width: 420px;
-      min-width: 120px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 4px 10px 4px 5px;
-      border-radius: 999px;
-      background: rgba(15, 23, 42, 0.68);
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-    }
-
-    .boss-avatar {
-      width: 30px;
-      height: 30px;
-      border-radius: 50%;
-      object-fit: cover;
-      border: 2px solid rgba(244, 63, 94, 0.85);
-      background: #1e293b;
-      flex-shrink: 0;
-    }
-
-    .boss-meta {
-      flex: 1;
-      min-width: 0;
-    }
-
-    .boss-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 11px;
-      font-weight: 700;
-      margin-bottom: 3px;
-      white-space: nowrap;
-      gap: 6px;
-    }
-
-    .phase-tag {
-      font-size: 9px;
-      padding: 1px 5px;
-      border-radius: 4px;
-      background: rgba(244, 63, 94, 0.28);
-      border: 1px solid rgba(244, 63, 94, 0.6);
-      color: #fda4af;
-      flex-shrink: 0;
-    }
-
-    .hp-track {
-      width: 100%;
-      height: 7px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.14);
-      overflow: hidden;
-    }
-
-    .hp-fill {
-      height: 100%;
-      width: 100%;
-      border-radius: 999px;
-      background: linear-gradient(90deg, #f43f5e 0%, #fb7185 50%, #f59e0b 100%);
-      transition: width 0.15s linear;
-    }
-
-    .hud-actions {
-      display: flex;
-      gap: 6px;
-      pointer-events: auto;
-      flex-shrink: 0;
-    }
-
-    .icon-btn {
-      width: 32px;
-      height: 32px;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--text);
-      cursor: pointer;
-      transition: transform 0.12s ease, background 0.15s ease;
-    }
-
-    .icon-btn:active {
-      transform: scale(0.92);
-      background: var(--glass-bg-active);
-    }
-
-    .icon-btn svg {
-      width: 15px;
-      height: 15px;
-    }
-
-    .skill-toast {
-      position: absolute;
-      top: 50px;
-      left: 50%;
-      transform: translateX(-50%) translateY(-6px);
-      padding: 3px 12px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      color: #fef08a;
-      background: rgba(15, 23, 42, 0.82);
-      border: 1px solid rgba(250, 204, 21, 0.45);
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.18s ease, transform 0.18s ease;
-      z-index: 11;
-      white-space: nowrap;
-    }
-
-    .skill-toast.show {
-      opacity: 1;
-      transform: translateX(-50%) translateY(0);
-    }
-
-    /* Touch Controls: overlay in landscape, dedicated handheld deck in portrait */
-    .touch-deck {
-      position: fixed;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      padding: 0 max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
-      display: flex;
-      align-items: flex-end;
-      justify-content: space-between;
-      pointer-events: none;
-      z-index: 15;
-    }
-
-    .dpad-group, .action-group {
-      display: flex;
-      gap: 12px;
-      align-items: center;
-      pointer-events: auto;
-    }
-
-    .ctrl-btn {
-      position: relative;
-      width: 62px;
-      height: 62px;
-      border-radius: 50%;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      color: var(--text);
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      cursor: pointer;
-      touch-action: none;
-      transition: transform 0.08s ease, background 0.1s ease, border-color 0.1s ease;
-    }
-
-    .ctrl-btn.pressed {
-      transform: scale(0.90);
-      background: var(--glass-bg-active);
-      border-color: rgba(255, 255, 255, 0.72);
-    }
-
-    .ctrl-btn.btn-dash {
-      width: 56px;
-      height: 56px;
-      border-color: rgba(56, 189, 248, 0.55);
-    }
-
-    .ctrl-btn.btn-jump {
-      border-color: rgba(245, 158, 11, 0.55);
-    }
-
-    .ctrl-btn svg {
-      width: 22px;
-      height: 22px;
-      pointer-events: none;
-    }
-
-    .ctrl-label {
-      margin-top: 1px;
-      font-size: 9px;
-      opacity: 0.88;
-      pointer-events: none;
-    }
-
-    /* Portrait Phone Layout: Handheld Console Style (16:9 top/middle + controls below) */
-    @media (orientation: portrait) {
-      .viewport {
-        justify-content: center;
-        gap: 20px;
-      }
-
-      .stage {
-        width: 100vw;
-        height: calc(100vw * 9 / 16);
-        border-radius: 0;
-        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65);
-      }
-
-      .hud {
-        top: 6px;
-        left: 6px;
-        right: 6px;
-        gap: 6px;
-      }
-
-      .hearts-pill {
-        padding: 3px 6px;
-        gap: 3px;
-      }
-
-      .heart-icon {
-        width: 11px;
-        height: 11px;
-      }
-
-      .stats-row {
-        font-size: 9px;
-        gap: 5px;
-      }
-
-      .boss-bar-wrap {
-        padding: 3px 8px 3px 4px;
-        gap: 6px;
-      }
-
-      .boss-avatar {
-        width: 22px;
-        height: 22px;
-      }
-
-      .boss-header {
-        font-size: 9px;
-        margin-bottom: 2px;
-      }
-
-      .hp-track {
-        height: 5px;
-      }
-
-      .icon-btn {
-        width: 26px;
-        height: 26px;
-      }
-
-      .icon-btn svg {
-        width: 13px;
-        height: 13px;
-      }
-
-      .skill-toast {
-        top: 38px;
-        font-size: 10px;
-        padding: 2px 10px;
-      }
-
-      .touch-deck {
-        position: static;
-        width: 100%;
-        padding: 10px 20px 20px;
-        align-items: center;
-      }
-
-      .ctrl-btn {
-        width: 68px;
-        height: 68px;
-      }
-
-      .ctrl-btn.btn-dash {
-        width: 60px;
-        height: 60px;
-      }
-    }
-
-    /* Short Landscape Mobile */
-    @media (orientation: landscape) and (max-height: 500px) {
-      .stage {
-        border-radius: 0;
-        box-shadow: none;
-      }
-
-      .ctrl-btn {
-        width: 54px;
-        height: 54px;
-      }
-
-      .ctrl-btn.btn-dash {
-        width: 48px;
-        height: 48px;
-      }
-    }
-
-    /* Full-Viewport Overlay Screens (NEVER clipped by 16:9 stage!) */
-    .overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(7, 11, 20, 0.78);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 30;
-      padding: 16px;
-      transition: opacity 0.2s ease;
-    }
-
-    .overlay.hidden {
-      opacity: 0;
-      pointer-events: none;
-    }
-
-    .panel {
-      width: min(440px, 94vw);
-      max-height: 92dvh;
-      overflow-y: auto;
-      background: rgba(15, 23, 42, 0.94);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      border-radius: 18px;
-      padding: 18px 20px;
-      text-align: center;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
-    }
-
-    .panel-top {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 12px;
-      margin-bottom: 10px;
-    }
-
-    .panel-avatar {
-      width: 52px;
-      height: 52px;
-      border-radius: 50%;
-      object-fit: cover;
-      border: 2px solid var(--danger);
-      box-shadow: 0 0 18px rgba(244, 63, 94, 0.4);
-      background: #1e293b;
-      flex-shrink: 0;
-    }
-
-    .panel-title-wrap {
-      text-align: left;
-    }
-
-    .panel h1 {
-      font-size: clamp(18px, 4.5vw, 22px);
-      font-weight: 800;
-      letter-spacing: 0.04em;
-      color: #fff;
-    }
-
-    .panel .subtitle {
-      font-size: 12px;
-      color: #94a3b8;
-      margin-top: 2px;
-    }
-
-    .skill-pills {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 6px;
-      margin: 10px 0 14px;
-    }
-
-    .skill-pill {
-      font-size: 11px;
-      padding: 4px 8px;
-      border-radius: 6px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      color: #cbd5e1;
-    }
-
-    .hint-line {
-      font-size: 11px;
-      color: #94a3b8;
-      margin-bottom: 14px;
-      line-height: 1.5;
-    }
-
-    .primary-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 11px 28px;
-      border-radius: 999px;
-      font-size: 14px;
-      font-weight: 700;
-      letter-spacing: 0.05em;
-      color: #fff;
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.85), rgba(37, 99, 235, 0.9));
-      border: 1px solid rgba(255, 255, 255, 0.35);
-      box-shadow: 0 8px 24px rgba(37, 99, 235, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.4);
-      cursor: pointer;
-      transition: transform 0.12s ease, filter 0.15s ease;
-    }
-
-    .primary-btn:hover {
-      filter: brightness(1.08);
-    }
-
-    .primary-btn:active {
-      transform: scale(0.95);
-    }
-
-    .result-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin: 12px 0 16px;
-    }
-
-    .result-card {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.10);
-      border-radius: 10px;
-      padding: 8px 6px;
-    }
-
-    .result-label {
-      font-size: 10px;
-      color: #94a3b8;
-    }
-
-    .result-val {
-      font-size: 16px;
-      font-weight: 800;
-      color: #f8fafc;
-      margin-top: 2px;
-    }
-  </style>
+  <title>天降重力霸主 - 1930s 复古卡通横版 BOSS 战</title>
+  <link rel="icon" href="assets/boss_avatar.webp" type="image/webp" />
+  <link rel="stylesheet" href="css/cuphead.css" />
 </head>
 <body>
   <div class="viewport">
+    <!-- Portrait-only Vintage Theater Marquee -->
+    <div class="portrait-marquee" aria-hidden="true">
+      <svg class="marquee-star" viewBox="0 0 24 24" fill="currentColor">
+        <polygon points="12 2 14.9 8.6 22 9.3 16.6 14 18.2 21 12 17.3 5.8 21 7.4 14 2 9.3 9.1 8.6 12 2"></polygon>
+      </svg>
+      <span class="marquee-text">INKWELL STAGE · 天降重力霸主</span>
+      <svg class="marquee-star" viewBox="0 0 24 24" fill="currentColor">
+        <polygon points="12 2 14.9 8.6 22 9.3 16.6 14 18.2 21 12 17.3 5.8 21 7.4 14 2 9.3 9.1 8.6 12 2"></polygon>
+      </svg>
+    </div>
+
+    <!-- Strict 16:9 Stage -->
     <div class="stage" id="stage">
       <canvas id="gameCanvas" width="1280" height="720"></canvas>
 
+      <!-- Top HUD: 3 clean non-overlapping sections -->
       <div class="hud">
+        <!-- Left: Cuphead HP Badge + 5-Card Super Meter + Stats -->
         <div class="hud-left">
-          <div class="hearts-pill glass" id="heartsWrap" aria-label="生命值"></div>
+          <div class="hud-vitals">
+            <div class="hp-badge" id="hpBadge" aria-label="生命值">HP 3</div>
+            <div class="cards-meter" id="cardsMeter" aria-label="五牌必杀能量">
+              <div class="card-slot"><div class="card-fill"></div></div>
+              <div class="card-slot"><div class="card-fill"></div></div>
+              <div class="card-slot"><div class="card-fill"></div></div>
+              <div class="card-slot"><div class="card-fill"></div></div>
+              <div class="card-slot"><div class="card-fill"></div></div>
+            </div>
+          </div>
           <div class="stats-row">
             <span>存活 <strong id="timeVal">0.0</strong>s</span>
-            <span>擦边 <strong id="grazeVal">0</strong></span>
+            <span class="stat-parry">招架 <strong id="parryVal">0</strong></span>
           </div>
         </div>
 
+        <!-- Center: Boss Medallion & Segmented HP Bar -->
         <div class="boss-bar-wrap">
-          <img class="boss-avatar" id="hudAvatar" src="assets/boss_avatar.webp" alt="BOSS" onerror="this.style.visibility='hidden'" />
+          <img
+            id="hudAvatar"
+            class="boss-avatar"
+            src="assets/boss_avatar.webp"
+            alt="BOSS"
+            onerror="this.style.visibility='hidden'"
+          />
           <div class="boss-meta">
             <div class="boss-header">
-              <span>天降重力霸主</span>
+              <span class="boss-name" id="bossName">天降重力霸主</span>
               <span class="phase-tag" id="phaseTag">PHASE 1</span>
             </div>
             <div class="hp-track">
-              <div class="hp-fill" id="bossHpFill"></div>
+              <div class="hp-fill" id="bossHpFill" style="width: 100%"></div>
+              <div class="boss-phase-ticks" id="bossPhaseTicks" aria-hidden="true">
+                <span class="phase-tick tick-p3"></span>
+                <span class="phase-tick tick-p2"></span>
+              </div>
             </div>
           </div>
         </div>
 
+        <!-- Right: Fullscreen, Mute, Pause -->
         <div class="hud-actions">
-          <button class="icon-btn glass" id="btnFullscreen" aria-label="全屏横屏" title="全屏横屏">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <button type="button" class="icon-btn" id="btnFullscreen" aria-label="全屏横屏" title="全屏横屏">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="15 3 21 3 21 9"></polyline>
               <polyline points="9 21 3 21 3 15"></polyline>
               <line x1="21" y1="3" x2="14" y2="10"></line>
               <line x1="3" y1="21" x2="10" y2="14"></line>
             </svg>
           </button>
-          <button class="icon-btn glass" id="btnMute" aria-label="音效开关" title="音效开关">
-            <svg id="iconSoundOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <button type="button" class="icon-btn" id="btnMute" aria-label="音效开关" title="音效开关">
+            <svg id="iconSoundOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
               <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
               <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
             </svg>
-            <svg id="iconSoundOff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+            <svg id="iconSoundOff" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
               <line x1="23" y1="9" x2="17" y2="15"></line>
               <line x1="17" y1="9" x2="23" y2="15"></line>
             </svg>
           </button>
-          <button class="icon-btn glass" id="btnPause" aria-label="暂停" title="暂停">
-            <svg id="iconPause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-              <line x1="9" y1="6" x2="9" y2="18"></line>
-              <line x1="15" y1="6" x2="15" y2="18"></line>
-            </svg>
-            <svg id="iconPlay" viewBox="0 0 24 24" fill="currentColor" style="display:none">
-              <polygon points="8 5 19 12 8 19 8 5"></polygon>
+          <button type="button" class="icon-btn" id="btnPause" aria-label="暂停" title="暂停">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+              <line x1="9" y1="5.5" x2="9" y2="18.5"></line>
+              <line x1="15" y1="5.5" x2="15" y2="18.5"></line>
             </svg>
           </button>
         </div>
       </div>
 
+      <!-- Vintage Comic Skill Callout Pill -->
       <div class="skill-toast" id="skillToast">泰山压顶</div>
     </div>
 
-    <!-- Mobile Touch Deck (Below 16:9 stage in portrait, overlaid at bottom corners in landscape) -->
+    <!-- Responsive Mobile Touch Controls -->
     <div class="touch-deck">
-      <div class="dpad-group">
-        <button class="ctrl-btn glass" id="btnLeft" aria-label="向左移动">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="15 18 9 12 15 6"></polyline>
-          </svg>
-          <span class="ctrl-label">左移</span>
-        </button>
-        <button class="ctrl-btn glass" id="btnRight" aria-label="向右移动">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="9 18 15 12 9 6"></polyline>
-          </svg>
-          <span class="ctrl-label">右移</span>
-        </button>
-      </div>
-
-      <div class="action-group">
-        <button class="ctrl-btn glass btn-dash" id="btnDash" aria-label="冲刺闪避">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M5 12h14"></path>
-            <polyline points="13 6 19 12 13 18"></polyline>
-          </svg>
-          <span class="ctrl-label">冲刺</span>
-        </button>
-        <button class="ctrl-btn glass btn-jump" id="btnJump" aria-label="跳跃">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <!-- Left Thumb Continuous 4-Way Slide D-Pad -->
+      <div class="dpad-zone" id="dpadZone" aria-label="方向控制盘">
+        <button type="button" tabindex="-1" class="dpad-btn dpad-up" id="btnUp" aria-label="仰射">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="18 15 12 9 6 15"></polyline>
           </svg>
-          <span class="ctrl-label">二段跳</span>
+          <span class="ctrl-label">仰射</span>
         </button>
-      </div>
-    </div>
 
-    <!-- Full-Viewport Overlays -->
-    <div class="overlay" id="startOverlay">
-      <div class="panel">
-        <div class="panel-top">
-          <img class="panel-avatar" id="startAvatar" src="assets/boss_avatar.webp" alt="BOSS" onerror="this.style.display='none'" />
-          <div class="panel-title-wrap">
-            <h1>天降重力霸主</h1>
-            <div class="subtitle">16:9 横版 BOSS 躲避战 · 13 帧实拍序列动画</div>
-          </div>
-        </div>
-        <div class="skill-pills">
-          <span class="skill-pill">泰山压顶 + 冲击波</span>
-          <span class="skill-pill">球形滚压反弹</span>
-          <span class="skill-pill">眼镜死光扫射</span>
-          <span class="skill-pill">摊手连环空投</span>
-          <span class="skill-pill">二阶段狂暴连砸</span>
-        </div>
-        <div class="hint-line">
-          触屏使用左下方向键与右下「冲刺 / 二段跳」（横竖屏均已适配）；键盘支持 A/D、Space 跳跃、Shift 冲刺。<br />
-          躲避技能并拾取 BOSS 硬直掉落的能量球可快速削减 BOSS 血量。
-        </div>
-        <button class="primary-btn" id="btnStart">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
-          <span>开始挑战</span>
-        </button>
-      </div>
-    </div>
-
-    <div class="overlay hidden" id="endOverlay">
-      <div class="panel">
-        <h1 id="endTitle">挑战失败</h1>
-        <div class="subtitle" id="endSub">被泰山压顶正面命中</div>
-        <div class="result-grid">
-          <div class="result-card">
-            <div class="result-label">存活时间</div>
-            <div class="result-val" id="resTime">0.0s</div>
-          </div>
-          <div class="result-card">
-            <div class="result-label">擦边闪避</div>
-            <div class="result-val" id="resGraze">0</div>
-          </div>
-          <div class="result-card">
-            <div class="result-label">BOSS 剩余血量</div>
-            <div class="result-val" id="resBossHp">100%</div>
-          </div>
-        </div>
-        <button class="primary-btn" id="btnRestart">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="23 4 23 10 17 10"></polyline>
-            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+        <button type="button" tabindex="-1" class="dpad-btn dpad-left" id="btnLeft" aria-label="向左移动">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
-          <span>再来一局</span>
+          <span class="ctrl-label">左</span>
         </button>
+
+        <div class="dpad-hub" aria-hidden="true"></div>
+
+        <button type="button" tabindex="-1" class="dpad-btn dpad-right" id="btnRight" aria-label="向右移动">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="9 18 15 12 9 6"></polyline>
+          </svg>
+          <span class="ctrl-label">右</span>
+        </button>
+
+        <button type="button" tabindex="-1" class="dpad-btn dpad-down" id="btnDown" aria-label="下蹲">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+          <span class="ctrl-label">蹲</span>
+        </button>
+      </div>
+
+      <!-- Right Thumb Action Cluster -->
+      <div class="action-zone" id="actionZone" aria-label="战斗动作区">
+        <div class="action-top-row">
+          <button type="button" tabindex="-1" class="ctrl-btn ctrl-auto active" id="btnAuto" aria-label="连射开关">
+            <span class="auto-dot" aria-hidden="true"></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="7"></circle>
+              <line x1="12" y1="2" x2="12" y2="6"></line>
+              <line x1="12" y1="18" x2="12" y2="22"></line>
+              <line x1="2" y1="12" x2="6" y2="12"></line>
+              <line x1="18" y1="12" x2="22" y2="12"></line>
+            </svg>
+            <span class="ctrl-label">连射</span>
+          </button>
+
+          <button type="button" tabindex="-1" class="ctrl-btn ctrl-ex" id="btnEx" aria-label="EX 必杀">
+            <span class="ex-card-badge" id="exCardCount">0</span>
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <polygon points="12 2 14.8 8.8 22 9.4 16.5 14 18.2 21.2 12 17.4 5.8 21.2 7.5 14 2 9.4 9.2 8.8 12 2"></polygon>
+            </svg>
+            <span id="exLabel">EX 必杀</span>
+          </button>
+        </div>
+
+        <div class="action-main-row">
+          <button type="button" tabindex="-1" class="ctrl-btn ctrl-dash" id="btnDash" aria-label="烟雾闪避">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 14h9"></path>
+              <path d="M6 10h11"></path>
+              <polyline points="14 6 20 12 14 18"></polyline>
+            </svg>
+            <span class="ctrl-label">烟雾闪</span>
+          </button>
+
+          <button type="button" tabindex="-1" class="ctrl-btn ctrl-jump" id="btnJump" aria-label="跳跃与招架">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="17 14 12 8 7 14"></polyline>
+              <line x1="12" y1="8" x2="12" y2="19"></line>
+            </svg>
+            <span class="ctrl-label">跳 / 招架</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         Full-Viewport Overlays (position: fixed; inset: 0)
+         ==================================================================== -->
+
+    <!-- 1. Start Contract Overlay -->
+    <div class="overlay" id="startOverlay">
+      <div class="card-parchment start-card">
+        <div class="start-layout">
+          <div class="start-hero">
+            <div class="card-ribbon">BOSS 契约 · 激战开场</div>
+            <div class="start-header-row">
+              <img
+                id="startAvatar"
+                class="medallion-avatar"
+                src="assets/boss_avatar.webp"
+                alt="BOSS"
+                onerror="this.style.display='none'"
+              />
+              <div class="start-titles">
+                <h1>天降重力霸主</h1>
+                <div class="start-subtitle">1930s 复古卡通横版弹幕 BOSS 战</div>
+              </div>
+            </div>
+            <div class="best-record-line" id="bestRecordLine">最佳纪录：尚无通关成绩</div>
+          </div>
+
+          <div class="start-controls">
+            <div class="diff-row" role="group" aria-label="难度选择">
+              <button type="button" class="diff-btn" id="btnDiffSimple" data-diff="simple">
+                <span class="diff-title">简单</span>
+                <span class="diff-desc">4 HP · 最高 B+</span>
+              </button>
+              <button type="button" class="diff-btn active" id="btnDiffRegular" data-diff="regular">
+                <span class="diff-title">标准</span>
+                <span class="diff-desc">3 HP · 可达 S 级</span>
+              </button>
+            </div>
+
+            <div class="mechanic-tags">
+              <span class="mech-tag"><span class="mech-dot dot-cyan"></span>连射弹幕</span>
+              <span class="mech-tag"><span class="mech-dot dot-pink"></span>粉色招架</span>
+              <span class="mech-tag"><span class="mech-dot dot-smoke"></span>烟雾冲刺</span>
+              <span class="mech-tag"><span class="mech-dot dot-gold"></span>五牌必杀</span>
+            </div>
+
+            <button type="button" class="ink-btn ink-btn-primary start-cta" id="btnStart">
+              <svg viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="6 4 20 12 6 20 6 4"></polygon>
+              </svg>
+              <span>开始激战</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Pause Overlay -->
+    <div class="overlay hidden" id="pauseOverlay">
+      <div class="card-parchment pause-card">
+        <div class="card-ribbon ribbon-ink">INTERMISSION · 暂停中</div>
+        <h2 class="pause-title">战局暂停</h2>
+        <div class="pause-actions">
+          <button type="button" class="ink-btn ink-btn-primary" id="btnResume">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <polygon points="6 4 20 12 6 20 6 4"></polygon>
+            </svg>
+            <span>继续战斗</span>
+          </button>
+
+          <div class="pause-grid-row">
+            <button type="button" class="ink-btn ink-btn-secondary" id="btnPauseMute">音效开关</button>
+            <button type="button" class="ink-btn ink-btn-secondary" id="btnPauseAuto">自动连射</button>
+          </div>
+
+          <div class="pause-grid-row">
+            <button type="button" class="ink-btn ink-btn-danger" id="btnPauseRestart">重新挑战</button>
+            <button type="button" class="ink-btn ink-btn-secondary" id="btnPauseTitle">返回标题</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Authentic Cuphead Death Card Overlay -->
+    <div class="overlay hidden" id="deathOverlay">
+      <div class="card-parchment death-card">
+        <div class="card-ribbon">YOU DIED · 挑战失利</div>
+
+        <div class="death-top">
+          <img
+            id="deathAvatar"
+            class="death-avatar"
+            src="assets/boss_avatar.webp"
+            alt="BOSS"
+            onerror="this.style.display='none'"
+          />
+          <div class="death-quote-wrap">
+            <div class="death-quote" id="deathQuote">重力法则不容挑衅，再来试一次吧！</div>
+            <div class="death-sub" id="deathSub">被重力霸主击倒</div>
+          </div>
+        </div>
+
+        <div class="progress-section">
+          <div class="progress-header">
+            <span>BOSS 攻略进度</span>
+            <span class="progress-pct-pill" id="progressPct">0%</span>
+          </div>
+
+          <div class="progress-track" id="progressTrack">
+            <div class="progress-rail-clip">
+              <div class="progress-fill" id="progressFill"></div>
+            </div>
+
+            <div class="progress-markers" aria-hidden="true">
+              <div class="track-node node-start"><span>起点</span></div>
+              <div class="track-node node-p2"><span>二阶</span></div>
+              <div class="track-node node-p3"><span>三阶</span></div>
+              <div class="track-node node-end"><span>终点</span></div>
+            </div>
+
+            <div class="progress-player" id="progressPlayer" aria-hidden="true">
+              <img
+                class="progress-hero-img"
+                src="assets/hero_icon.webp"
+                alt="HERO"
+                onerror="this.style.visibility='hidden'"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div class="overlay-btn-row">
+          <button type="button" class="ink-btn ink-btn-primary" id="btnDeathRetry">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+            </svg>
+            <span>立刻再战</span>
+          </button>
+          <button type="button" class="ink-btn ink-btn-secondary" id="btnDeathTitle">返回标题</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. Authentic Cuphead Victory Scorecard Overlay -->
+    <div class="overlay hidden" id="victoryOverlay">
+      <div class="card-parchment victory-card">
+        <div class="card-ribbon ribbon-gold">THE RESULTS · 战绩评级</div>
+        <div class="victory-header">
+          <div class="victory-hero-medallion" aria-hidden="true">
+            <img
+              class="victory-hero-img"
+              src="assets/hero_icon.webp"
+              alt="HERO"
+              onerror="this.parentElement.style.display='none'"
+            />
+          </div>
+          <h2 class="victory-title">完胜！KNOCKOUT</h2>
+        </div>
+
+        <div class="victory-layout">
+          <div class="score-ledger">
+            <div class="score-row">
+              <span class="score-label">通关用时</span>
+              <span class="score-dots" aria-hidden="true"></span>
+              <span class="score-val" id="resTime">00:00</span>
+            </div>
+            <div class="score-row">
+              <span class="score-label">生命奖励</span>
+              <span class="score-dots" aria-hidden="true"></span>
+              <span class="score-val" id="resHpBonus">3/3</span>
+            </div>
+            <div class="score-row">
+              <span class="score-label">粉色招架</span>
+              <span class="score-dots" aria-hidden="true"></span>
+              <span class="score-val" id="resParry">0/3</span>
+            </div>
+            <div class="score-row">
+              <span class="score-label">必杀消耗</span>
+              <span class="score-dots" aria-hidden="true"></span>
+              <span class="score-val" id="resSuper">0/6</span>
+            </div>
+            <div class="score-row">
+              <span class="score-label">难度等级</span>
+              <span class="score-dots" aria-hidden="true"></span>
+              <span class="score-val" id="resSkill">标准</span>
+            </div>
+          </div>
+
+          <div class="victory-right">
+            <div class="grade-box">
+              <div class="grade-caption">
+                <span class="grade-caption-title">综合评级</span>
+                <span class="badge-new-best hidden" id="resNewBest">新纪录</span>
+              </div>
+              <div class="grade-stamp" id="resGrade">A+</div>
+            </div>
+
+            <div class="overlay-btn-row">
+              <button type="button" class="ink-btn ink-btn-primary" id="btnVictoryRetry">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="23 4 23 10 17 10"></polyline>
+                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                </svg>
+                <span>再来一局</span>
+              </button>
+              <button type="button" class="ink-btn ink-btn-secondary" id="btnVictoryTitle">返回标题</button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
 
-  <script>
-    (() => {
-      const CANVAS_W = 1280;
-      const CANVAS_H = 720;
-      const GROUND_Y = 626;
-      const FRAME_SIZE = 320;
-
-      const SHEET_SRC = "assets/boss_sheet.webp";
-      const AVATAR_SRC = "assets/boss_avatar.webp";
-
-      const canvas = document.getElementById('gameCanvas');
-      const ctx = canvas.getContext('2d');
-
-      const heartsWrap = document.getElementById('heartsWrap');
-      const timeVal = document.getElementById('timeVal');
-      const grazeVal = document.getElementById('grazeVal');
-      const bossHpFill = document.getElementById('bossHpFill');
-      const phaseTag = document.getElementById('phaseTag');
-      const skillToast = document.getElementById('skillToast');
-      const startOverlay = document.getElementById('startOverlay');
-      const endOverlay = document.getElementById('endOverlay');
-      const endTitle = document.getElementById('endTitle');
-      const endSub = document.getElementById('endSub');
-      const resTime = document.getElementById('resTime');
-      const resGraze = document.getElementById('resGraze');
-      const resBossHp = document.getElementById('resBossHp');
-
-      const btnStart = document.getElementById('btnStart');
-      const btnRestart = document.getElementById('btnRestart');
-      const btnMute = document.getElementById('btnMute');
-      const btnPause = document.getElementById('btnPause');
-      const btnFullscreen = document.getElementById('btnFullscreen');
-      const iconSoundOn = document.getElementById('iconSoundOn');
-      const iconSoundOff = document.getElementById('iconSoundOff');
-      const iconPause = document.getElementById('iconPause');
-      const iconPlay = document.getElementById('iconPlay');
-
-      const bossSheet = new Image();
-      bossSheet.src = SHEET_SRC;
-      let sheetReady = false;
-      bossSheet.onload = () => { sheetReady = true; };
-
-      const bossAvatarImg = new Image();
-      bossAvatarImg.src = AVATAR_SRC;
-
-      const BOSS_ANIMS = {
-        idle:     { frames: [0, 1, 0, 2], fps: 5,  loop: true },
-        charge:   { frames: [3, 4],       fps: 8,  loop: true },
-        air_drop: { frames: [5, 6, 5, 7], fps: 12, loop: true },
-        smash:    { frames: [8, 9],       fps: 10, loop: false },
-        roll:     { frames: [10],         fps: 1,  loop: true },
-        stun:     { frames: [11, 12],     fps: 5,  loop: true }
-      };
-
-      const AudioFX = {
-        ctx: null,
-        muted: false,
-        init() {
-          if (!this.ctx) {
-            const AC = window.AudioContext || window.webkitAudioContext;
-            if (AC) this.ctx = new AC();
-          }
-          if (this.ctx && this.ctx.state === 'suspended') {
-            this.ctx.resume().catch(() => {});
-          }
-        },
-        tone(freq, dur, type = 'sine', vol = 0.14, slideTo = null) {
-          if (this.muted || !this.ctx) return;
-          const now = this.ctx.currentTime;
-          const osc = this.ctx.createOscillator();
-          const gain = this.ctx.createGain();
-          osc.type = type;
-          osc.frequency.setValueAtTime(freq, now);
-          if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), now + dur);
-          gain.gain.setValueAtTime(vol, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-          osc.connect(gain);
-          gain.connect(this.ctx.destination);
-          osc.start(now);
-          osc.stop(now + dur);
-        },
-        jump(isDouble) { this.tone(isDouble ? 420 : 280, 0.14, 'triangle', 0.12, isDouble ? 760 : 520); },
-        dash() { this.tone(520, 0.12, 'sawtooth', 0.08, 160); },
-        glint() { this.tone(1100, 0.18, 'sine', 0.12, 1760); },
-        slam() { this.tone(120, 0.32, 'sawtooth', 0.24, 34); this.tone(75, 0.36, 'sine', 0.28, 28); },
-        laser() { this.tone(240, 0.45, 'sawtooth', 0.11, 190); },
-        graze() { this.tone(880, 0.09, 'sine', 0.09, 1320); },
-        orb() { this.tone(660, 0.12, 'triangle', 0.14, 990); },
-        hit() { this.tone(180, 0.25, 'square', 0.18, 60); },
-        win() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, 0.22, 'triangle', 0.14), i * 95)); }
-      };
-
-      const input = { left: false, right: false };
-      let jumpQueued = false;
-      let dashQueued = false;
-
-      let gameState = 'START';
-      let rafId = null;
-      let lastTime = 0;
-      let elapsed = 0;
-      let grazeCount = 0;
-      let shakeTime = 0;
-      let shakeMag = 0;
-      let toastTimer = 0;
-
-      const cutIn = { active: false, timer: 0, duration: 1.5 };
-      let player, boss, shockwaves, projectiles, particles, orbs, lasers, floatTexts;
-
-      function renderHearts() {
-        heartsWrap.innerHTML = '';
-        for (let i = 0; i < 3; i++) {
-          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-          svg.setAttribute('viewBox', '0 0 24 24');
-          svg.setAttribute('class', 'heart-icon' + (i >= player.hp ? ' lost' : ''));
-          svg.innerHTML = '<path fill="#f43f5e" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>';
-          heartsWrap.appendChild(svg);
-        }
-      }
-
-      function showToast(text) {
-        skillToast.textContent = text;
-        skillToast.classList.add('show');
-        toastTimer = 1.3;
-      }
-
-      function addShake(mag, dur = 0.24) {
-        shakeMag = Math.max(shakeMag, mag);
-        shakeTime = Math.max(shakeTime, dur);
-      }
-
-      function spawnParticles(x, y, color, count, speed = 260, upBias = 0.5) {
-        for (let i = 0; i < count; i++) {
-          const ang = Math.random() * Math.PI * 2;
-          const spd = speed * (0.35 + Math.random() * 0.85);
-          particles.push({
-            x, y,
-            vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd - upBias * speed,
-            r: 3 + Math.random() * 5,
-            life: 0.35 + Math.random() * 0.35,
-            maxLife: 0.7,
-            color
-          });
-        }
-      }
-
-      function spawnFloatText(x, y, text, color = '#38bdf8') {
-        floatTexts.push({ x, y, text, color, life: 0.85, vy: -65 });
-      }
-
-      function spawnOrbs(x, y, count = 2) {
-        for (let i = 0; i < count; i++) {
-          orbs.push({
-            x: Math.max(90, Math.min(CANVAS_W - 90, x + (Math.random() - 0.5) * 240)),
-            y: y - 40,
-            vx: (Math.random() - 0.5) * 200,
-            vy: -260 - Math.random() * 140,
-            r: 14,
-            life: 7.5
-          });
-        }
-      }
-
-      function resetGame() {
-        elapsed = 0;
-        grazeCount = 0;
-        shakeTime = 0;
-        shakeMag = 0;
-        toastTimer = 0;
-        cutIn.active = false;
-        cutIn.timer = 0;
-
-        player = {
-          x: 240, y: GROUND_Y, vx: 0, vy: 0, facing: 1,
-          onGround: true, jumpsLeft: 2, dashTime: 0, dashCd: 0,
-          invuln: 0, hp: 3, scaleX: 1, scaleY: 1, runCycle: 0, trails: []
-        };
-
-        boss = {
-          x: 960, y: GROUND_Y, vx: 0, vy: 0, size: 250,
-          hp: 100, maxHp: 100, phase: 1, phase2Triggered: false,
-          anim: 'idle', animTime: 0, angle: 0, scaleX: 1, scaleY: 1,
-          state: 'IDLE', stateTimer: 0, cooldown: 1.1, skill: null,
-          lastSkill: '', targetX: 640, dir: -1, bounces: 0,
-          slamsLeft: 0, waveCount: 0, trails: [], grazeCd: 0
-        };
-
-        shockwaves = [];
-        projectiles = [];
-        particles = [];
-        orbs = [];
-        lasers = [];
-        floatTexts = [];
-
-        phaseTag.textContent = 'PHASE 1';
-        bossHpFill.style.width = '100%';
-        timeVal.textContent = '0.0';
-        grazeVal.textContent = '0';
-        renderHearts();
-      }
-
-      function damageBoss(amount, label) {
-        boss.hp = Math.max(0, boss.hp - amount);
-        bossHpFill.style.width = `${(boss.hp / boss.maxHp) * 100}%`;
-        if (label) spawnFloatText(boss.x, boss.y - boss.size * 0.85, label, '#facc15');
-
-        if (!boss.phase2Triggered && boss.hp <= 50 && boss.hp > 0) {
-          boss.phase2Triggered = true;
-          boss.phase = 2;
-          phaseTag.textContent = 'PHASE 2';
-          cutIn.active = true;
-          cutIn.timer = 0;
-          AudioFX.glint();
-          addShake(10, 0.4);
-          showToast('二阶段 · 重力过载');
-        }
-
-        if (boss.hp <= 0 && gameState === 'PLAYING') {
-          endGame(true, '成功撑过所有重力攻势并击溃霸主');
-        }
-      }
-
-      function damagePlayer(reason) {
-        if (player.invuln > 0 || player.dashTime > 0 || gameState !== 'PLAYING') return;
-        player.hp -= 1;
-        player.invuln = 1.4;
-        player.vy = -340;
-        player.vx = (player.x < boss.x ? -1 : 1) * 280;
-        AudioFX.hit();
-        addShake(12, 0.25);
-        spawnParticles(player.x, player.y - 26, '#f43f5e', 16, 280, 0.4);
-        renderHearts();
-        if (player.hp <= 0) endGame(false, reason);
-      }
-
-      function registerGraze(x, y) {
-        if (boss.grazeCd > 0) return;
-        boss.grazeCd = 0.55;
-        grazeCount++;
-        grazeVal.textContent = String(grazeCount);
-        AudioFX.graze();
-        damageBoss(2.2, '擦边反击');
-        spawnFloatText(x, y - 54, 'GRAZE', '#38bdf8');
-        spawnParticles(x, y - 24, '#38bdf8', 8, 160, 0.2);
-      }
-
-      function endGame(won, reason) {
-        gameState = won ? 'WIN' : 'LOSE';
-        if (won) AudioFX.win();
-        endTitle.textContent = won ? '挑战胜利' : '挑战失败';
-        endSub.textContent = reason;
-        resTime.textContent = `${elapsed.toFixed(1)}s`;
-        resGraze.textContent = String(grazeCount);
-        resBossHp.textContent = `${Math.ceil(boss.hp)}%`;
-        endOverlay.classList.remove('hidden');
-      }
-
-      const SKILLS = {
-        SKY_SLAM: {
-          start(b, p, frenzy = false) {
-            b.state = 'TELEGRAPH'; b.stateTimer = 0; b.anim = 'charge'; b.animTime = 0;
-            b.targetX = p.x; b.slamsLeft = frenzy ? 3 : 1;
-            showToast(frenzy ? '狂暴三连压顶' : '泰山压顶'); AudioFX.glint();
-          },
-          update(b, dt, p) {
-            if (b.state === 'TELEGRAPH') {
-              b.targetX += (p.x - b.targetX) * Math.min(1, dt * 6.5);
-              if (b.stateTimer > 0.58) { b.state = 'ASCEND'; b.stateTimer = 0; b.anim = 'air_drop'; b.vy = -1500; }
-            } else if (b.state === 'ASCEND') {
-              b.y += b.vy * dt;
-              b.targetX += (p.x - b.targetX) * Math.min(1, dt * 5.2);
-              if (b.y < -220) {
-                b.x = Math.max(130, Math.min(CANVAS_W - 130, b.targetX));
-                b.y = -210; b.state = 'LOCK'; b.stateTimer = 0;
-              }
-            } else if (b.state === 'LOCK') {
-              if (b.stateTimer > (b.phase === 2 ? 0.34 : 0.48)) {
-                b.state = 'FALLING'; b.stateTimer = 0; b.vy = b.phase === 2 ? 1750 : 1480;
-              }
-            } else if (b.state === 'FALLING') {
-              b.y += b.vy * dt; b.scaleX = 0.90; b.scaleY = 1.12;
-              if (b.y >= GROUND_Y) {
-                b.y = GROUND_Y; b.scaleX = 1.18; b.scaleY = 0.84;
-                b.state = 'SMASH'; b.stateTimer = 0; b.anim = 'smash'; b.animTime = 0;
-                AudioFX.slam(); addShake(16, 0.3);
-                spawnParticles(b.x, GROUND_Y, '#94a3b8', 22, 340, 0.65);
-                const spd = b.phase === 2 ? 540 : 440;
-                shockwaves.push({ x: b.x - 40, y: GROUND_Y, vx: -spd, w: 34, h: 42, life: 2.2 });
-                shockwaves.push({ x: b.x + 40, y: GROUND_Y, vx: spd, w: 34, h: 42, life: 2.2 });
-              }
-            } else if (b.state === 'SMASH') {
-              b.scaleX += (1 - b.scaleX) * Math.min(1, dt * 10);
-              b.scaleY += (1 - b.scaleY) * Math.min(1, dt * 10);
-              if (b.stateTimer > 0.42) {
-                b.slamsLeft--;
-                if (b.slamsLeft > 0) {
-                  b.state = 'ASCEND'; b.stateTimer = 0; b.anim = 'air_drop'; b.vy = -1750; b.targetX = p.x;
-                } else {
-                  b.state = 'STUN'; b.stateTimer = 0; b.anim = 'stun'; b.animTime = 0;
-                  spawnOrbs(b.x, GROUND_Y, 2);
-                }
-              }
-            } else if (b.state === 'STUN' && b.stateTimer > 1.25) {
-              b.state = 'IDLE'; b.stateTimer = 0; b.anim = 'idle'; b.cooldown = b.phase === 2 ? 0.75 : 1.05;
-            }
-          }
-        },
-        ROLL_BALL: {
-          start(b, p) {
-            b.state = 'CHARGE'; b.stateTimer = 0; b.anim = 'roll'; b.animTime = 0;
-            b.dir = p.x >= b.x ? 1 : -1; b.bounces = b.phase === 2 ? 1 : 0;
-            showToast(b.phase === 2 ? '球形滚压 · 二段反弹' : '球形滚压'); AudioFX.glint();
-          },
-          update(b, dt) {
-            if (b.state === 'CHARGE') {
-              b.angle += b.dir * dt * 14;
-              if (Math.random() < 0.45) spawnParticles(b.x, GROUND_Y, '#cbd5e1', 1, 140, 0.3);
-              if (b.stateTimer > 0.65) {
-                b.state = 'ROLLING'; b.stateTimer = 0; b.vx = b.dir * (b.phase === 2 ? 840 : 690); AudioFX.dash();
-              }
-            } else if (b.state === 'ROLLING') {
-              b.x += b.vx * dt; b.angle += b.dir * dt * 13;
-              b.trails.push({ x: b.x, y: b.y, angle: b.angle, alpha: 0.42 });
-              if (b.trails.length > 6) b.trails.shift();
-              if ((b.dir > 0 && b.x > CANVAS_W - 110) || (b.dir < 0 && b.x < 110)) {
-                addShake(11, 0.22); AudioFX.slam(); spawnParticles(b.x, b.y - 90, '#cbd5e1', 14, 260, 0.3);
-                if (b.bounces > 0) { b.bounces--; b.dir *= -1; b.vx = b.dir * 860; }
-                else {
-                  b.vx = 0; b.angle = 0; b.trails = [];
-                  b.state = 'STUN'; b.stateTimer = 0; b.anim = 'stun'; b.animTime = 0;
-                  spawnOrbs(b.x, GROUND_Y, 2);
-                }
-              }
-            } else if (b.state === 'STUN' && b.stateTimer > 1.35) {
-              b.state = 'IDLE'; b.stateTimer = 0; b.anim = 'idle'; b.cooldown = b.phase === 2 ? 0.75 : 1.05;
-            }
-          }
-        },
-        GLASSES_LASER: {
-          start(b, p) {
-            b.state = 'MOVE_SIDE'; b.stateTimer = 0; b.anim = 'charge'; b.animTime = 0;
-            b.targetX = p.x > CANVAS_W / 2 ? 190 : CANVAS_W - 190;
-            showToast('眼镜死光扫射'); AudioFX.glint();
-          },
-          update(b, dt) {
-            if (b.state === 'MOVE_SIDE') {
-              b.x += (b.targetX - b.x) * Math.min(1, dt * 6);
-              b.y += (420 - b.y) * Math.min(1, dt * 6);
-              if (b.stateTimer > 0.65) {
-                b.state = 'AIM'; b.stateTimer = 0;
-                const fromLeft = b.x < CANVAS_W / 2;
-                lasers.push({
-                  ox: b.x, oy: b.y - b.size * 0.78,
-                  angle: fromLeft ? 0.42 : Math.PI - 0.42,
-                  endAngle: fromLeft ? 0.06 : Math.PI - 0.06,
-                  timer: 0, warnDur: 0.55, fireDur: 1.05
-                });
-              }
-            } else if (b.state === 'AIM') {
-              if (b.stateTimer > 0.55 && lasers.length > 0 && !lasers[0].fired) {
-                lasers[0].fired = true; AudioFX.laser(); addShake(6, 0.9);
-              }
-              if (b.stateTimer > 1.65) { b.state = 'LAND'; b.stateTimer = 0; b.anim = 'air_drop'; }
-            } else if (b.state === 'LAND') {
-              b.y += 900 * dt;
-              if (b.y >= GROUND_Y) {
-                b.y = GROUND_Y; b.state = 'IDLE'; b.stateTimer = 0; b.anim = 'idle';
-                b.cooldown = b.phase === 2 ? 0.75 : 1.0; spawnOrbs(CANVAS_W / 2, GROUND_Y, 1);
-              }
-            }
-          }
-        },
-        SPREAD_BARRAGE: {
-          start(b) {
-            b.state = 'RISE'; b.stateTimer = 0; b.anim = 'idle'; b.animTime = 0; b.waveCount = 0;
-            showToast('摊手连环空投'); AudioFX.glint();
-          },
-          update(b, dt) {
-            if (b.state === 'RISE') {
-              b.x += (CANVAS_W / 2 - b.x) * Math.min(1, dt * 5);
-              b.y += (260 - b.y) * Math.min(1, dt * 5);
-              if (b.stateTimer > 0.55) { b.state = 'DROP'; b.stateTimer = 0; }
-            } else if (b.state === 'DROP') {
-              const totalWaves = b.phase === 2 ? 3 : 2;
-              const interval = b.phase === 2 ? 0.78 : 0.92;
-              if (b.waveCount < totalWaves && b.stateTimer >= b.waveCount * interval) {
-                b.waveCount++;
-                const cols = 6;
-                const safeCol = Math.floor(Math.random() * cols);
-                const colW = (CANVAS_W - 140) / cols;
-                for (let c = 0; c < cols; c++) {
-                  if (c === safeCol) continue;
-                  const px = 70 + colW * (c + 0.5) + (Math.random() - 0.5) * 30;
-                  projectiles.push({ x: px, y: -70 - Math.random() * 50, vy: b.phase === 2 ? 720 : 600, r: 36, rot: Math.random() * 6 });
-                }
-                AudioFX.dash();
-              }
-              if (b.stateTimer > totalWaves * interval + 0.6) { b.state = 'LAND'; b.stateTimer = 0; b.anim = 'air_drop'; }
-            } else if (b.state === 'LAND') {
-              b.y += 920 * dt;
-              if (b.y >= GROUND_Y) {
-                b.y = GROUND_Y; AudioFX.slam(); addShake(8, 0.2);
-                b.state = 'IDLE'; b.stateTimer = 0; b.anim = 'idle';
-                b.cooldown = b.phase === 2 ? 0.7 : 1.0; spawnOrbs(b.x, GROUND_Y, 1);
-              }
-            }
-          }
-        }
-      };
-
-      function pickNextBossSkill() {
-        const keys = ['SKY_SLAM', 'ROLL_BALL', 'GLASSES_LASER', 'SPREAD_BARRAGE'];
-        let choice = keys[Math.floor(Math.random() * keys.length)];
-        if (choice === boss.lastSkill) choice = keys[(keys.indexOf(choice) + 1) % keys.length];
-        boss.lastSkill = choice;
-        boss.skill = SKILLS[choice];
-        boss.skill.start(boss, player, choice === 'SKY_SLAM' && boss.phase === 2 && Math.random() < 0.65);
-      }
-
-      function update(dt) {
-        if (gameState !== 'PLAYING') return;
-        if (cutIn.active) {
-          cutIn.timer += dt;
-          if (cutIn.timer >= cutIn.duration) cutIn.active = false;
-          dt *= 0.15;
-        }
-        elapsed += dt;
-        timeVal.textContent = elapsed.toFixed(1);
-        damageBoss(dt * 1.15);
-
-        if (toastTimer > 0) { toastTimer -= dt; if (toastTimer <= 0) skillToast.classList.remove('show'); }
-        if (shakeTime > 0) shakeTime -= dt;
-        if (boss.grazeCd > 0) boss.grazeCd -= dt;
-
-        const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-        if (moveDir !== 0) player.facing = moveDir;
-        if (player.dashCd > 0) player.dashCd -= dt;
-        if (player.invuln > 0) player.invuln -= dt;
-
-        if (dashQueued && player.dashCd <= 0) {
-          player.dashTime = 0.19; player.dashCd = 0.72;
-          player.vx = player.facing * 940; player.vy = 0;
-          player.scaleX = 1.32; player.scaleY = 0.74;
-          AudioFX.dash(); spawnParticles(player.x, player.y - 24, '#38bdf8', 10, 180, 0.1);
-        }
-        dashQueued = false;
-
-        if (jumpQueued && player.jumpsLeft > 0) {
-          const isDouble = !player.onGround;
-          player.vy = isDouble ? -690 : -760;
-          player.onGround = false; player.jumpsLeft--;
-          player.scaleX = 0.78; player.scaleY = 1.26;
-          AudioFX.jump(isDouble); spawnParticles(player.x, player.y, isDouble ? '#38bdf8' : '#e2e8f0', 8, 160, 0.1);
-        }
-        jumpQueued = false;
-
-        if (player.dashTime > 0) {
-          player.dashTime -= dt;
-          player.trails.push({ x: player.x, y: player.y, alpha: 0.55 });
-          if (player.trails.length > 6) player.trails.shift();
-        } else {
-          player.vx += (moveDir * 440 - player.vx) * Math.min(1, dt * 18);
-          player.vy += 1950 * dt;
-          player.trails.forEach(t => { t.alpha -= dt * 3; });
-          player.trails = player.trails.filter(t => t.alpha > 0);
-        }
-
-        player.x = Math.max(36, Math.min(CANVAS_W - 36, player.x + player.vx * dt));
-        player.y += player.vy * dt;
-
-        if (player.y >= GROUND_Y) {
-          if (!player.onGround && player.vy > 220) { player.scaleX = 1.24; player.scaleY = 0.78; }
-          player.y = GROUND_Y; player.vy = 0; player.onGround = true; player.jumpsLeft = 2;
-        }
-
-        player.scaleX += (1 - player.scaleX) * Math.min(1, dt * 12);
-        player.scaleY += (1 - player.scaleY) * Math.min(1, dt * 12);
-        if (Math.abs(player.vx) > 30 && player.onGround) player.runCycle += dt * 15;
-
-        boss.animTime += dt;
-        boss.stateTimer += dt;
-        if (boss.state === 'IDLE') {
-          boss.scaleX = 1 + Math.sin(boss.stateTimer * 4.5) * 0.025;
-          boss.scaleY = 1 - Math.sin(boss.stateTimer * 4.5) * 0.025;
-          if (boss.stateTimer >= boss.cooldown) pickNextBossSkill();
-        } else if (boss.skill) {
-          boss.skill.update(boss, dt, player);
-        }
-
-        const pCX = player.x, pCY = player.y - 28;
-        const bCX = boss.x, bCY = boss.y - boss.size * 0.46, bRad = boss.size * 0.34;
-        const distBoss = Math.hypot(pCX - bCX, pCY - bCY);
-        const bossDangerous = !['STUN', 'IDLE', 'TELEGRAPH', 'CHARGE'].includes(boss.state);
-        if (bossDangerous) {
-          if (distBoss < bRad + 16) damagePlayer('被重力霸主正面撞飞');
-          else if (distBoss < bRad + 58) registerGraze(pCX, pCY);
-        }
-
-        for (let i = shockwaves.length - 1; i >= 0; i--) {
-          const sw = shockwaves[i]; sw.x += sw.vx * dt; sw.life -= dt;
-          if (Math.abs(pCX - sw.x) < sw.w * 0.6 + 12 && player.y > GROUND_Y - sw.h + 8) damagePlayer('被砸地冲击波掀翻');
-          else if (Math.abs(pCX - sw.x) < sw.w + 26 && player.y > GROUND_Y - sw.h - 24) registerGraze(pCX, pCY);
-          if (sw.life <= 0 || sw.x < -80 || sw.x > CANVAS_W + 80) shockwaves.splice(i, 1);
-        }
-
-        for (let i = projectiles.length - 1; i >= 0; i--) {
-          const pr = projectiles[i]; pr.y += pr.vy * dt; pr.rot += dt * 7;
-          const d = Math.hypot(pCX - pr.x, pCY - pr.y);
-          if (d < pr.r * 0.78 + 14) damagePlayer('被空投重力球砸中');
-          else if (d < pr.r + 36) registerGraze(pCX, pCY);
-          if (pr.y >= GROUND_Y - 12) { spawnParticles(pr.x, GROUND_Y, '#f59e0b', 7, 160, 0.5); projectiles.splice(i, 1); }
-        }
-
-        for (let i = lasers.length - 1; i >= 0; i--) {
-          const ls = lasers[i]; ls.timer += dt;
-          if (ls.timer > ls.warnDur) {
-            const t = Math.min(1, (ls.timer - ls.warnDur) / ls.fireDur);
-            ls.curAngle = ls.angle + (ls.endAngle - ls.angle) * t;
-            const dx = pCX - ls.ox, dy = pCY - ls.oy;
-            const dirX = Math.cos(ls.curAngle), dirY = Math.sin(ls.curAngle);
-            if (dx * dirX + dy * dirY > 40) {
-              const perp = Math.abs(dx * -dirY + dy * dirX);
-              if (perp < 24) damagePlayer('被眼镜死光扫中');
-              else if (perp < 52) registerGraze(pCX, pCY);
-            }
-          } else ls.curAngle = ls.angle;
-          if (ls.timer > ls.warnDur + ls.fireDur) lasers.splice(i, 1);
-        }
-
-        for (let i = orbs.length - 1; i >= 0; i--) {
-          const o = orbs[i]; o.life -= dt; o.vy += 900 * dt; o.x += o.vx * dt; o.y += o.vy * dt;
-          if (o.y > GROUND_Y - o.r - 4) { o.y = GROUND_Y - o.r - 4; o.vy *= -0.5; o.vx *= 0.8; }
-          o.x = Math.max(40, Math.min(CANVAS_W - 40, o.x));
-          if (Math.hypot(pCX - o.x, pCY - o.y) < o.r + 24) {
-            AudioFX.orb(); damageBoss(7.5, '反击 -7.5%');
-            spawnParticles(o.x, o.y, '#facc15', 14, 240, 0.4); orbs.splice(i, 1); continue;
-          }
-          if (o.life <= 0) orbs.splice(i, 1);
-        }
-
-        for (let i = particles.length - 1; i >= 0; i--) {
-          const pt = particles[i]; pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 620 * dt; pt.life -= dt;
-          if (pt.life <= 0) particles.splice(i, 1);
-        }
-        for (let i = floatTexts.length - 1; i >= 0; i--) {
-          const ft = floatTexts[i]; ft.y += ft.vy * dt; ft.life -= dt;
-          if (ft.life <= 0) floatTexts.splice(i, 1);
-        }
-      }
-
-      function drawArena() {
-        const bgGrad = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
-        if (boss.phase === 2) {
-          bgGrad.addColorStop(0, '#1e0b18'); bgGrad.addColorStop(0.6, '#2a1224'); bgGrad.addColorStop(1, '#1a1025');
-        } else {
-          bgGrad.addColorStop(0, '#0b1326'); bgGrad.addColorStop(0.65, '#162447'); bgGrad.addColorStop(1, '#1e293b');
-        }
-        ctx.fillStyle = bgGrad;
-        ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
-        [[40, 220, 90], [150, 170, 110], [290, 260, 80], [410, 190, 130], [590, 250, 95], [730, 180, 120], [890, 230, 100], [1030, 160, 115], [1165, 210, 85]]
-          .forEach(([bx, bh, bw]) => ctx.fillRect(bx, GROUND_Y - bh, bw, bh));
-
-        const gGrad = ctx.createLinearGradient(0, GROUND_Y, 0, CANVAS_H);
-        gGrad.addColorStop(0, '#334155'); gGrad.addColorStop(0.15, '#1e293b'); gGrad.addColorStop(1, '#090d16');
-        ctx.fillStyle = gGrad; ctx.fillRect(0, GROUND_Y, CANVAS_W, CANVAS_H - GROUND_Y);
-        ctx.fillStyle = boss.phase === 2 ? 'rgba(244, 63, 94, 0.65)' : 'rgba(56, 189, 248, 0.55)';
-        ctx.fillRect(0, GROUND_Y, CANVAS_W, 3);
-      }
-
-      function drawBossFrame(col, x, y, size, scaleX, scaleY, angle, alpha = 1) {
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        if (!sheetReady) {
-          ctx.translate(x, y - size * 0.45);
-          ctx.rotate(angle);
-          ctx.scale(scaleX, scaleY);
-          ctx.fillStyle = '#1e293b';
-          ctx.beginPath(); ctx.arc(0, 0, size * 0.42, 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 4; ctx.stroke();
-          ctx.restore();
-          return;
-        }
-        if (angle !== 0) {
-          ctx.translate(x, y - size * 0.48);
-          ctx.rotate(angle);
-          ctx.scale(scaleX, scaleY);
-          ctx.drawImage(bossSheet, col * FRAME_SIZE, 0, FRAME_SIZE, FRAME_SIZE, -size / 2, -size / 2, size, size);
-        } else {
-          ctx.translate(x, y);
-          ctx.scale(scaleX, scaleY);
-          ctx.drawImage(bossSheet, col * FRAME_SIZE, 0, FRAME_SIZE, FRAME_SIZE, -size / 2, -size, size, size);
-        }
-        ctx.restore();
-      }
-
-      function drawBoss() {
-        if (boss.skill === SKILLS.SKY_SLAM && ['TELEGRAPH', 'ASCEND', 'LOCK', 'FALLING'].includes(boss.state)) {
-          const tx = (boss.state === 'FALLING' || boss.state === 'LOCK') ? boss.x : boss.targetX;
-          const pulse = 0.75 + Math.sin(elapsed * 24) * 0.25;
-          ctx.save();
-          ctx.fillStyle = `rgba(244, 63, 94, ${0.22 * pulse})`;
-          ctx.beginPath(); ctx.ellipse(tx, GROUND_Y, 108, 22, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = `rgba(251, 113, 133, ${0.85 * pulse})`; ctx.lineWidth = 3; ctx.stroke();
-          const beamGrad = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
-          beamGrad.addColorStop(0, 'rgba(244, 63, 94, 0)'); beamGrad.addColorStop(1, 'rgba(244, 63, 94, 0.16)');
-          ctx.fillStyle = beamGrad; ctx.fillRect(tx - 78, 0, 156, GROUND_Y);
-          ctx.restore();
-        }
-
-        const heightRatio = Math.max(0.15, Math.min(1, boss.y / GROUND_Y));
-        ctx.fillStyle = `rgba(0, 0, 0, ${0.42 * heightRatio})`;
-        ctx.beginPath(); ctx.ellipse(boss.x, GROUND_Y + 2, 95 * heightRatio, 16 * heightRatio, 0, 0, Math.PI * 2); ctx.fill();
-
-        boss.trails.forEach(tr => drawBossFrame(10, tr.x, tr.y, boss.size, 1, 1, tr.angle, tr.alpha * 0.6));
-
-        const anim = BOSS_ANIMS[boss.anim] || BOSS_ANIMS.idle;
-        const frameIdx = anim.loop
-          ? Math.floor(boss.animTime * anim.fps) % anim.frames.length
-          : Math.min(Math.floor(boss.animTime * anim.fps), anim.frames.length - 1);
-        const col = anim.frames[frameIdx];
-        const jitterX = (boss.anim === 'charge' || boss.state === 'CHARGE') ? (Math.random() - 0.5) * 10 : 0;
-        drawBossFrame(col, boss.x + jitterX, boss.y, boss.size, boss.scaleX, boss.scaleY, boss.angle, 1);
-      }
-
-      function drawPlayer() {
-        player.trails.forEach(tr => {
-          ctx.save(); ctx.globalAlpha = tr.alpha * 0.45; ctx.fillStyle = '#38bdf8';
-          ctx.beginPath(); ctx.roundRect(tr.x - 13, tr.y - 44, 26, 36, 8); ctx.fill(); ctx.restore();
-        });
-        if (player.invuln > 0 && Math.floor(player.invuln * 18) % 2 === 0) return;
-
-        const isMoving = Math.abs(player.vx) > 25 && player.onGround;
-        const bob = isMoving ? Math.abs(Math.sin(player.runCycle)) * -5 : Math.sin(elapsed * 4) * 1.5;
-        const legSwing = isMoving ? Math.sin(player.runCycle) * 12 : (player.onGround ? 0 : 9);
-
-        ctx.save();
-        ctx.translate(player.x, player.y + bob);
-        ctx.rotate(player.vx * 0.00045);
-        ctx.scale(player.scaleX, player.scaleY);
-
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-        ctx.beginPath(); ctx.ellipse(0, -bob + 2, 18, 5, 0, 0, Math.PI * 2); ctx.fill();
-
-        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 5; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(0, -34);
-        ctx.quadraticCurveTo(-player.facing * 18, -36 + Math.sin(elapsed * 16) * 5, -player.facing * 30, -28 + Math.cos(elapsed * 16) * 6);
-        ctx.stroke();
-
-        ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 5;
-        ctx.beginPath(); ctx.moveTo(-5, -14); ctx.lineTo(-5 + legSwing, 0); ctx.moveTo(5, -14); ctx.lineTo(5 - legSwing, 0); ctx.stroke();
-
-        ctx.fillStyle = '#0ea5e9'; ctx.beginPath(); ctx.roundRect(-12, -40, 24, 28, 7); ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1.5; ctx.stroke();
-
-        ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.arc(0, -50, 11, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.roundRect(player.facing > 0 ? 1 : -10, -54, 9, 5, 2); ctx.fill();
-        ctx.restore();
-      }
-
-      function drawHazards() {
-        shockwaves.forEach(sw => {
-          ctx.save();
-          const grad = ctx.createLinearGradient(sw.x, GROUND_Y - sw.h, sw.x, GROUND_Y);
-          grad.addColorStop(0, '#fb7185'); grad.addColorStop(1, 'rgba(244, 63, 94, 0.15)');
-          ctx.fillStyle = grad;
-          ctx.beginPath(); ctx.moveTo(sw.x - sw.w / 2, GROUND_Y);
-          ctx.quadraticCurveTo(sw.x, GROUND_Y - sw.h * 1.4, sw.x + sw.w / 2, GROUND_Y);
-          ctx.closePath(); ctx.fill(); ctx.restore();
-        });
-
-        projectiles.forEach(pr => {
-          ctx.fillStyle = 'rgba(245, 158, 11, 0.25)';
-          ctx.beginPath(); ctx.ellipse(pr.x, GROUND_Y, 32, 7, 0, 0, Math.PI * 2); ctx.fill();
-          if (sheetReady) drawBossFrame(10, pr.x, pr.y + pr.r, pr.r * 2.1, 1, 1, pr.rot, 0.95);
-          else { ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.arc(pr.x, pr.y, pr.r, 0, Math.PI * 2); ctx.fill(); }
-        });
-
-        lasers.forEach(ls => {
-          const ex = ls.ox + Math.cos(ls.curAngle) * 1600, ey = ls.oy + Math.sin(ls.curAngle) * 1600;
-          ctx.save();
-          if (ls.timer < ls.warnDur) {
-            ctx.strokeStyle = 'rgba(244, 63, 94, 0.65)'; ctx.lineWidth = 3; ctx.setLineDash([12, 8]);
-            ctx.beginPath(); ctx.moveTo(ls.ox, ls.oy); ctx.lineTo(ex, ey); ctx.stroke();
-          } else {
-            ctx.strokeStyle = 'rgba(244, 63, 94, 0.45)'; ctx.lineWidth = 44; ctx.lineCap = 'round';
-            ctx.beginPath(); ctx.moveTo(ls.ox, ls.oy); ctx.lineTo(ex, ey); ctx.stroke();
-            ctx.strokeStyle = '#fff'; ctx.lineWidth = 14;
-            ctx.beginPath(); ctx.moveTo(ls.ox, ls.oy); ctx.lineTo(ex, ey); ctx.stroke();
-          }
-          ctx.restore();
-        });
-
-        orbs.forEach(o => {
-          ctx.save();
-          const pulse = 1 + Math.sin(elapsed * 10) * 0.14;
-          ctx.fillStyle = 'rgba(250, 204, 21, 0.28)'; ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 1.6 * pulse, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 0.85, 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
-        });
-      }
-
-      function drawParticlesAndTexts() {
-        particles.forEach(pt => {
-          ctx.save(); ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife); ctx.fillStyle = pt.color;
-          ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-        });
-        ctx.save(); ctx.font = '800 18px -apple-system, BlinkMacSystemFont, sans-serif'; ctx.textAlign = 'center';
-        floatTexts.forEach(ft => {
-          ctx.globalAlpha = Math.max(0, ft.life / 0.85); ctx.fillStyle = ft.color; ctx.fillText(ft.text, ft.x, ft.y);
-        });
-        ctx.restore();
-      }
-
-      function drawCutIn() {
-        if (!cutIn.active) return;
-        const p = cutIn.timer / cutIn.duration;
-        const slide = p < 0.2 ? (p / 0.2) : (p > 0.82 ? (1 - p) / 0.18 : 1);
-        const barH = 148, cy = CANVAS_H * 0.36;
-        ctx.save(); ctx.globalAlpha = slide;
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.90)'; ctx.fillRect(0, cy - barH / 2, CANVAS_W, barH);
-        ctx.fillStyle = '#f43f5e'; ctx.fillRect(0, cy - barH / 2, CANVAS_W, 4); ctx.fillRect(0, cy + barH / 2 - 4, CANVAS_W, 4);
-
-        const avX = 280 * slide;
-        if (bossAvatarImg.complete && bossAvatarImg.naturalWidth > 0) {
-          ctx.save(); ctx.beginPath(); ctx.arc(avX, cy, 58, 0, Math.PI * 2); ctx.clip();
-          ctx.drawImage(bossAvatarImg, avX - 58, cy - 58, 116, 116); ctx.restore();
-          ctx.strokeStyle = '#fda4af'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(avX, cy, 58, 0, Math.PI * 2); ctx.stroke();
-        }
-        ctx.fillStyle = '#fff'; ctx.font = '900 42px -apple-system, BlinkMacSystemFont, sans-serif'; ctx.textAlign = 'left';
-        ctx.fillText('PHASE II · 重力过载', avX + 86, cy + 6);
-        ctx.fillStyle = '#fda4af'; ctx.font = '700 18px -apple-system, BlinkMacSystemFont, sans-serif';
-        ctx.fillText('全技能提速 · 球形滚压二段反弹 · 三连压顶解锁', avX + 86, cy + 38);
-        ctx.restore();
-      }
-
-      function render() {
-        ctx.save();
-        if (shakeTime > 0) ctx.translate((Math.random() - 0.5) * shakeMag * 2, (Math.random() - 0.5) * shakeMag * 2);
-        drawArena(); drawBoss(); drawHazards(); drawPlayer(); drawParticlesAndTexts(); drawCutIn();
-        ctx.restore();
-      }
-
-      function loop(ts) {
-        if (!lastTime) lastTime = ts;
-        const dt = Math.min(0.05, (ts - lastTime) / 1000);
-        lastTime = ts;
-        update(dt); render();
-        rafId = requestAnimationFrame(loop);
-      }
-
-      function bindHold(el, onDown, onUp) {
-        const start = (e) => { e.preventDefault(); AudioFX.init(); el.classList.add('pressed'); onDown(); };
-        const end = (e) => { e.preventDefault(); el.classList.remove('pressed'); onUp(); };
-        el.addEventListener('pointerdown', start);
-        el.addEventListener('pointerup', end);
-        el.addEventListener('pointercancel', end);
-        el.addEventListener('pointerleave', end);
-      }
-
-      bindHold(document.getElementById('btnLeft'), () => { input.left = true; }, () => { input.left = false; });
-      bindHold(document.getElementById('btnRight'), () => { input.right = true; }, () => { input.right = false; });
-      bindHold(document.getElementById('btnJump'), () => { jumpQueued = true; }, () => {});
-      bindHold(document.getElementById('btnDash'), () => { dashQueued = true; }, () => {});
-
-      window.addEventListener('keydown', (e) => {
-        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'Space'].includes(e.code)) e.preventDefault();
-        AudioFX.init();
-        if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = true;
-        if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = true;
-        if ((e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') && !e.repeat) jumpQueued = true;
-        if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyK' || e.code === 'KeyJ') && !e.repeat) dashQueued = true;
-        if (e.code === 'KeyP' && !e.repeat) togglePause();
-      });
-
-      window.addEventListener('keyup', (e) => {
-        if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = false;
-        if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = false;
-      });
-
-      function startGame() {
-        AudioFX.init(); resetGame(); gameState = 'PLAYING';
-        startOverlay.classList.add('hidden'); endOverlay.classList.add('hidden');
-        iconPause.style.display = 'block'; iconPlay.style.display = 'none';
-      }
-
-      function togglePause() {
-        if (gameState === 'PLAYING') {
-          gameState = 'PAUSED'; iconPause.style.display = 'none'; iconPlay.style.display = 'block'; showToast('游戏已暂停');
-        } else if (gameState === 'PAUSED') {
-          gameState = 'PLAYING'; lastTime = performance.now(); iconPause.style.display = 'block'; iconPlay.style.display = 'none';
-        }
-      }
-
-      btnStart.addEventListener('click', startGame);
-      btnRestart.addEventListener('click', startGame);
-      btnPause.addEventListener('click', togglePause);
-      btnMute.addEventListener('click', () => {
-        AudioFX.init(); AudioFX.muted = !AudioFX.muted;
-        iconSoundOn.style.display = AudioFX.muted ? 'none' : 'block';
-        iconSoundOff.style.display = AudioFX.muted ? 'block' : 'none';
-      });
-      btnFullscreen.addEventListener('click', () => {
-        AudioFX.init();
-        if (!document.fullscreenElement) {
-          document.documentElement.requestFullscreen().then(() => {
-            if (screen.orientation && screen.orientation.lock) {
-              screen.orientation.lock('landscape').catch(() => {});
-            }
-          }).catch(() => {});
-        } else {
-          document.exitFullscreen().catch(() => {});
-        }
-      });
-
-      window.addEventListener('load', () => {
-        resetGame();
-        if (rafId) cancelAnimationFrame(rafId);
-        rafId = requestAnimationFrame(loop);
-      });
-    })();
-  </script>
+  <script src="js/config.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/boss.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/game.js"></script>
 </body>
 </html>
