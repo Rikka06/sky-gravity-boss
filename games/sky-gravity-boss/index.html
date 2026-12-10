@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>天降重力霸主 - 1930s 复古卡通横版 BOSS 战</title>
+  <link rel="icon" href="assets/boss_avatar.webp" type="image/webp" />
+  <link rel="stylesheet" href="css/cuphead.css" />
+</head>
+<body>
+  <div class="viewport">
+    <!-- Top HUD: Clean top bar ABOVE stage in Portrait; sleek top overlay in Landscape / Force-Landscape -->
+    <header class="hud" id="hud">
+      <!-- Left: Cuphead HP Badge + 5-Card Super Meter + Stats -->
+      <div class="hud-left">
+        <div class="hud-vitals">
+          <div class="hp-badge" id="hpBadge" aria-label="生命值">HP 3</div>
+          <div class="cards-meter" id="cardsMeter" aria-label="五牌必杀能量">
+            <div class="card-slot"><div class="card-fill"></div></div>
+            <div class="card-slot"><div class="card-fill"></div></div>
+            <div class="card-slot"><div class="card-fill"></div></div>
+            <div class="card-slot"><div class="card-fill"></div></div>
+            <div class="card-slot"><div class="card-fill"></div></div>
+          </div>
+        </div>
+        <div class="stats-row">
+          <span>存活 <strong id="timeVal">0.0</strong>s</span>
+          <span class="stat-parry">招架 <strong id="parryVal">0</strong></span>
+        </div>
+      </div>
+
+      <!-- Center (Landscape) / Row 2 Full-Width (Portrait): Boss Medallion & Segmented HP Bar -->
+      <div class="boss-bar-wrap">
+        <img
+          id="hudAvatar"
+          class="boss-avatar"
+          src="assets/boss_avatar.webp"
+          alt="BOSS"
+          onerror="this.style.visibility='hidden'"
+        />
+        <div class="boss-meta">
+          <div class="boss-header">
+            <span class="boss-name" id="bossName">天降重力霸主</span>
+            <span class="phase-tag" id="phaseTag">PHASE 1</span>
+          </div>
+          <div class="hp-track">
+            <div class="hp-fill" id="bossHpFill"></div>
+            <div class="boss-phase-ticks" id="bossPhaseTicks" aria-hidden="true">
+              <span class="phase-tick tick-p3"></span>
+              <span class="phase-tick tick-p2"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Smart Aim Toggle + Force Rotate + Fullscreen + Mute + Pause -->
+      <div class="hud-actions">
+        <button type="button" class="hud-pill-btn active" id="btnAuto" aria-label="瞄准模式切换" title="智能瞄准 / 方向瞄准">
+          <span class="auto-dot" aria-hidden="true"></span>
+          <span id="autoLabel">智能</span>
+        </button>
+        <button type="button" class="icon-btn" id="btnRotate" aria-label="强制横屏旋转" title="强制横屏旋转">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="3" width="9" height="14" rx="2"></rect>
+            <path d="M18 9v6a4 4 0 0 1-4 4h-3"></path>
+            <polyline points="14 16 11 19 14 22"></polyline>
+          </svg>
+        </button>
+        <button type="button" class="icon-btn" id="btnFullscreen" aria-label="全屏横屏" title="全屏横屏">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 3 21 3 21 9"></polyline>
+            <polyline points="9 21 3 21 3 15"></polyline>
+            <line x1="21" y1="3" x2="14" y2="10"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+        </button>
+        <button type="button" class="icon-btn" id="btnMute" aria-label="音效开关" title="音效开关">
+          <svg id="iconSoundOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg id="iconSoundOff" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+        <button type="button" class="icon-btn" id="btnPause" aria-label="暂停" title="暂停">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+            <line x1="9" y1="5.5" x2="9" y2="18.5"></line>
+            <line x1="15" y1="5.5" x2="15" y2="18.5"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Strict 16:9 Stage (100% unobstructed in Portrait) -->
+    <div class="stage" id="stage">
+      <canvas id="gameCanvas" width="1280" height="720"></canvas>
+
+      <!-- Vintage Comic Skill Callout Pill -->
+      <div class="skill-toast" id="skillToast">泰山压顶</div>
+    </div>
+
+    <!-- Responsive Mobile Touch Controls -->
+    <div class="touch-deck">
+      <!-- Portrait-only compact vintage tip strip -->
+      <div class="deck-tip" aria-hidden="true">
+        <span class="deck-tip-dot"></span>
+        <span>左摇杆移动与下蹲 · 空中再按跳触发粉色招架</span>
+        <span class="deck-tip-dot"></span>
+      </div>
+
+      <div class="deck-controls">
+        <!-- Left Thumb: Ergonomic Cuphead Virtual Thumbstick -->
+        <div class="joystick-zone" id="joystickZone" aria-label="移动与瞄准摇杆">
+          <div class="joystick-base" id="joystickBase">
+            <span class="joy-tick joy-left">左</span>
+            <span class="joy-tick joy-right">右</span>
+            <span class="joy-tick joy-up">仰</span>
+            <span class="joy-tick joy-down">蹲</span>
+            <div class="joystick-knob" id="joystickKnob"></div>
+          </div>
+        </div>
+
+        <!-- Right Thumb: Clean 3-Button Arcade Ergonomic Arc -->
+        <div class="action-zone" id="actionZone" aria-label="战斗动作区">
+          <button type="button" tabindex="-1" class="ctrl-btn ctrl-ex" id="btnEx" aria-label="EX 必杀">
+            <span class="ex-card-badge" id="exCardCount">0</span>
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <polygon points="12 2 14.8 8.8 22 9.4 16.5 14 18.2 21.2 12 17.4 5.8 21.2 7.5 14 2 9.4 9.2 8.8 12 2"></polygon>
+            </svg>
+            <span id="exLabel">EX</span>
+          </button>
+
+          <button type="button" tabindex="-1" class="ctrl-btn ctrl-dash" id="btnDash" aria-label="烟雾闪避">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 14h9"></path>
+              <path d="M6 10h11"></path>
+              <polyline points="14 6 20 12 14 18"></polyline>
+            </svg>
+            <span class="ctrl-label">烟雾闪</span>
+          </button>
+
+          <button type="button" tabindex="-1" class="ctrl-btn ctrl-jump" id="btnJump" aria-label="跳跃与招架">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="17 14 12 8 7 14"></polyline>
+              <line x1="12" y1="8" x2="12" y2="19"></line>
+            </svg>
+            <span class="ctrl-label" id="jumpLabel">跳 / 招架</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         Full-Viewport Overlays (rotate cleanly with .viewport in force-landscape)
+         ==================================================================== -->
+
+    <!-- 1. Start Contract Overlay -->
+    <div class="overlay" id="startOverlay">
+      <div class="card-parchment panel start-card">
+        <div class="start-layout">
+          <div class="start-hero">
+            <div class="start-top-bar">
+              <div class="card-ribbon">BOSS 契约 · 激战开场</div>
+              <button type="button" class="start-rotate-btn" id="btnStartRotate" aria-label="强制横屏" title="切换强制横屏">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4" y="3" width="9" height="14" rx="2"></rect>
+                  <path d="M18 9v6a4 4 0 0 1-4 4h-3"></path>
+                  <polyline points="14 16 11 19 14 22"></polyline>
+                </svg>
+                <span>强制横屏</span>
+              </button>
+            </div>
+            <div class="start-header-row">
+              <img
+                id="startAvatar"
+                class="medallion-avatar"
+                src="assets/boss_avatar.webp"
+                alt="BOSS"
+                onerror="this.style.display='none'"
+              />
+              <div class="start-titles">
+                <h1>天降重力霸主</h1>
+                <div class="start-subtitle">1930s 复古卡通横版弹幕 BOSS 战</div>
+              </div>
+            </div>
+            <div class="best-record-line" id="bestRecordLine">最佳纪录：尚无通关成绩</div>
+          </div>
+
+          <div class="start-controls">
+            <div class="diff-row" role="group" aria-label="难度选择">
+              <button type="button" class="diff-btn" id="btnDiffSimple" data-diff="simple">
+                <span class="diff-title">简单</span>
+                <span class="diff-desc">4 HP · 最高 B+</span>
+              </button>
+              <button type="button" class="diff-btn active" id="btnDiffRegular" data-diff="regular">
+                <span class="diff-title">标准</span>
+                <span class="diff-desc">3 HP · 可达 S 级</span>
+              </button>
+            </div>
+
+            <div class="mechanic-tags">
+              <span class="mech-tag"><span class="mech-dot dot-amber"></span>虚拟摇杆移动/下蹲</span>
+              <span class="mech-tag"><span class="mech-dot dot-cyan"></span>智能 8 向连射</span>
+              <span class="mech-tag"><span class="mech-dot dot-pink"></span>空中粉色招架</span>
+              <span class="mech-tag"><span class="mech-dot dot-gold"></span>烟雾闪 / 五牌必杀</span>
+            </div>
+
+            <!-- Full-Asset Film-Reel Preloader Gate -->
+            <div class="preload-box" id="preloadBox" aria-live="polite">
+              <div class="preload-header">
+                <span id="preloadText">正在装载全部画面与原声素材...</span>
+                <span id="preloadPct">0%</span>
+              </div>
+              <div class="preload-track">
+                <div class="preload-fill" id="preloadBarFill"></div>
+              </div>
+              <button class="retry-load-btn hidden" id="btnRetryLoad" type="button">重试加载</button>
+            </div>
+
+            <button type="button" class="ink-btn ink-btn-primary primary-btn start-cta" id="btnStart" disabled>
+              <svg viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="6 4 20 12 6 20 6 4"></polygon>
+              </svg>
+              <span id="startBtnText">资源装载中...</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Pause Overlay -->
+    <div class="overlay hidden" id="pauseOverlay">
+      <div class="card-parchment panel pause-card">
+        <div class="card-ribbon ribbon-ink">INTERMISSION · 暂停中</div>
+        <h2 class="pause-title">战局暂停</h2>
+        <div class="pause-actions">
+          <button type="button" class="ink-btn ink-btn-primary" id="btnResume">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <polygon points="6 4 20 12 6 20 6 4"></polygon>
+            </svg>
+            <span>继续战斗</span>
+          </button>
+
+          <div class="pause-grid-row">
+            <button type="button" class="ink-btn ink-btn-secondary" id="btnPauseMute">音效：开</button>
+            <button type="button" class="ink-btn ink-btn-secondary" id="btnPauseAuto">智能瞄准：开</button>
+          </div>
+
+          <div class="pause-grid-row">
+            <button type="button" class="ink-btn ink-btn-danger" id="btnPauseRestart">重新挑战</button>
+            <button type="button" class="ink-btn ink-btn-secondary" id="btnPauseTitle">返回标题</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Authentic Cuphead Death Card Overlay -->
+    <div class="overlay hidden" id="deathOverlay">
+      <div class="card-parchment panel death-card">
+        <div class="card-ribbon">YOU DIED · 挑战失利</div>
+
+        <div class="death-top">
+          <img
+            id="deathAvatar"
+            class="death-avatar"
+            src="assets/boss_avatar.webp"
+            alt="BOSS"
+            onerror="this.style.display='none'"
+          />
+          <div class="death-quote-wrap">
+            <div class="death-quote" id="deathQuote">重力法则不容挑衅，再来试一次吧！</div>
+            <div class="death-sub" id="deathSub">被重力霸主击倒</div>
+          </div>
+        </div>
+
+        <div class="progress-section">
+          <div class="progress-header">
+            <span>BOSS 攻略进度</span>
+            <span class="progress-pct-pill" id="progressPct">0%</span>
+          </div>
+
+          <div class="progress-track" id="progressTrack">
+            <div class="progress-rail-clip">
+              <div class="progress-fill" id="progressFill"></div>
+            </div>
+
+            <div class="progress-markers" aria-hidden="true">
+              <div class="track-node node-start"><span>起点</span></div>
+              <div class="track-node node-p2"><span>二阶</span></div>
+              <div class="track-node node-p3"><span>三阶</span></div>
+              <div class="track-node node-end"><span>终点</span></div>
+            </div>
+
+            <div class="progress-player" id="progressPlayer" aria-hidden="true">
+              <img
+                class="progress-hero-img"
+                src="assets/hero_icon.webp"
+                alt="HERO"
+                onerror="this.style.visibility='hidden'"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div class="overlay-btn-row">
+          <button type="button" class="ink-btn ink-btn-primary" id="btnDeathRetry">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+            </svg>
+            <span>立刻再战</span>
+          </button>
+          <button type="button" class="ink-btn ink-btn-secondary" id="btnDeathTitle">返回标题</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. Authentic Cuphead Victory Scorecard Overlay -->
+    <div class="overlay hidden" id="victoryOverlay">
+      <div class="card-parchment panel victory-card">
+        <div class="card-ribbon ribbon-gold">THE RESULTS · 战绩评级</div>
+        <div class="victory-header">
+          <div class="victory-hero-medallion" aria-hidden="true">
+            <img
+              class="victory-hero-img"
+              src="assets/hero_icon.webp"
+              alt="HERO"
+              onerror="this.parentElement.style.display='none'"
+            />
+          </div>
+          <h2 class="victory-title">完胜！KNOCKOUT</h2>
+        </div>
+
+        <div class="victory-layout">
+          <div class="score-ledger">
+            <div class="score-row">
+              <span class="score-label">通关用时</span>
+              <span class="score-dots" aria-hidden="true"></span>
+              <span class="score-val" id="resTime">00:00</span>
+            </div>
+            <div class="score-row">
+              <span class="score-label">生命奖励</span>
+              <span class="score-dots" aria-hidden="true"></span>
+              <span class="score-val" id="resHpBonus">3/3</span>
+            </div>
+            <div class="score-row">
+              <span class="score-label">粉色招架</span>
+              <span class="score-dots" aria-hidden="true"></span>
+              <span class="score-val" id="resParry">0/3</span>
+            </div>
+            <div class="score-row">
+              <span class="score-label">必杀消耗</span>
+              <span class="score-dots" aria-hidden="true"></span>
+              <span class="score-val" id="resSuper">0/6</span>
+            </div>
+            <div class="score-row">
+              <span class="score-label">难度等级</span>
+              <span class="score-dots" aria-hidden="true"></span>
+              <span class="score-val" id="resSkill">标准</span>
+            </div>
+          </div>
+
+          <div class="victory-right">
+            <div class="grade-box">
+              <div class="grade-caption">
+                <span class="grade-caption-title">综合评级</span>
+                <span class="badge-new-best hidden" id="resNewBest">新纪录</span>
+              </div>
+              <div class="grade-stamp" id="resGrade">A+</div>
+            </div>
+
+            <div class="overlay-btn-row">
+              <button type="button" class="ink-btn ink-btn-primary" id="btnVictoryRetry">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="23 4 23 10 17 10"></polyline>
+                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                </svg>
+                <span>再来一局</span>
+              </button>
+              <button type="button" class="ink-btn ink-btn-secondary" id="btnVictoryTitle">返回标题</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/boss.js"></script>
+  <script src="js/cuphead-hero.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

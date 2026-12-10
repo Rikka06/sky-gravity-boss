@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>粉色招架狂潮 - Parry Rush</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #140b18; color: #fdf8ee;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      touch-action: manipulation;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+    .hud {
+      position: fixed; top: 12px; left: 14px; right: 14px;
+      display: flex; justify-content: space-between; align-items: center;
+      pointer-events: none; z-index: 5;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 10px;
+      padding: 7px 14px; border-radius: 999px;
+      background: rgba(24, 14, 30, 0.88); border: 2px solid #ff5ea8;
+      font-size: 13px; font-weight: 800;
+    }
+    .hp-dots { display: inline-flex; gap: 6px; }
+    .hp-dot { width: 12px; height: 12px; border-radius: 50%; background: #ff5ea8; border: 2px solid #fff; }
+    .hp-dot.lost { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.28); }
+    .tap-hint {
+      position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+      padding: 8px 18px; border-radius: 999px;
+      background: rgba(255, 94, 168, 0.2); border: 1.5px solid #ff5ea8;
+      font-size: 12px; font-weight: 800; color: #ffd6ea; pointer-events: none;
+    }
+    .overlay {
+      position: fixed; inset: 0; z-index: 20;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(20, 11, 24, 0.84); padding: 16px;
+    }
+    .overlay.hidden { display: none; }
+    .card {
+      width: min(390px, 92vw); padding: 24px 20px; text-align: center;
+      background: #f6ead4; color: #140d0a;
+      border: 3px solid #140d0a; border-radius: 18px;
+      box-shadow: 0 8px 0 #140d0a;
+    }
+    .card h1 { font-size: 22px; margin-bottom: 6px; color: #be185d; }
+    .card p { font-size: 13px; color: #3f2e24; line-height: 1.6; margin-bottom: 18px; font-weight: 600; }
+    .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 18px; }
+    .stat-box { padding: 10px 6px; border-radius: 10px; background: #fff8eb; border: 2px solid #140d0a; }
+    .stat-label { font-size: 11px; color: #6b4e3d; font-weight: 700; }
+    .stat-val { font-size: 18px; font-weight: 900; margin-top: 2px; }
+    .btn {
+      width: 100%; padding: 13px 20px; border: 3px solid #140d0a; border-radius: 999px;
+      background: #ff5ea8; color: #fff; font-size: 15px; font-weight: 900;
+      box-shadow: 0 4px 0 #140d0a; cursor: pointer;
+    }
+    .btn:active { transform: translateY(2px); box-shadow: 0 2px 0 #140d0a; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div class="hud">
+    <div class="pill">
+      <div class="hp-dots" id="hpDots"></div>
+      <span>得分 <strong id="scoreVal">0</strong></span>
+    </div>
+    <div class="pill">
+      <span>连击 <strong id="comboVal">0</strong>x</span>
+      <span>最高 <strong id="maxComboVal">0</strong>x</span>
+    </div>
+  </div>
+  <div class="tap-hint">粉色/金色球进入中心圈时点击屏幕或按空格招架；红色炸弹勿点！</div>
+
+  <div class="overlay" id="startOverlay">
+    <div class="card">
+      <h1>粉色招架狂潮</h1>
+      <p>当粉色能量球（+100）或金色星球（+250）进入中央招架圈时，立刻点击屏幕或按空格触发连击招架！切勿误点红色尖刺炸弹。</p>
+      <button class="btn" id="btnStart" type="button">开始招架挑战</button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="endOverlay">
+    <div class="card">
+      <h1>招架结算</h1>
+      <p id="endReason">完美发挥，再来刷新连击纪录！</p>
+      <div class="stats-grid">
+        <div class="stat-box"><div class="stat-label">最终得分</div><div class="stat-val" id="resScore">0</div></div>
+        <div class="stat-box"><div class="stat-label">最高连击</div><div class="stat-val" id="resCombo">0x</div></div>
+        <div class="stat-box"><div class="stat-label">成功招架</div><div class="stat-val" id="resParries">0</div></div>
+      </div>
+      <button class="btn" id="btnRetry" type="button">再来一局</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById('c');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      const hpDots = document.getElementById('hpDots');
+      const scoreVal = document.getElementById('scoreVal');
+      const comboVal = document.getElementById('comboVal');
+      const maxComboVal = document.getElementById('maxComboVal');
+      const startOverlay = document.getElementById('startOverlay');
+      const endOverlay = document.getElementById('endOverlay');
+
+      let W = 800, H = 600, CX = 400, CY = 300;
+      const RING_R = 54;
+      function resize() {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        W = window.innerWidth; H = window.innerHeight;
+        CX = W / 2; CY = H / 2;
+        canvas.width = Math.floor(W * dpr); canvas.height = Math.floor(H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      const sfxFiles = {
+        parry: '../sky-gravity-boss/assets/audio/sfx_parry.mp3',
+        gold: '../sky-gravity-boss/assets/audio/sfx_chime.mp3',
+        miss: '../sky-gravity-boss/assets/audio/sfx_thud.mp3'
+      };
+      const audioPools = {};
+      function playClip(k, vol) {
+        try {
+          if (!audioPools[k]) audioPools[k] = new Audio(sfxFiles[k]);
+          const a = audioPools[k].cloneNode();
+          a.volume = vol;
+          a.play().catch(() => {});
+        } catch (_) {}
+      }
+
+      let state = 'START';
+      let orbs, sparks, popups, hp, score, combo, maxCombo, totalParries, elapsed, spawnCd, ringPulse;
+
+      function renderHp() {
+        hpDots.innerHTML = '';
+        for (let i = 0; i < 3; i++) {
+          const d = document.createElement('span');
+          d.className = 'hp-dot' + (i >= hp ? ' lost' : '');
+          hpDots.appendChild(d);
+        }
+      }
+
+      function reset() {
+        orbs = []; sparks = []; popups = [];
+        hp = 3; score = 0; combo = 0; maxCombo = 0; totalParries = 0;
+        elapsed = 0; spawnCd = 0.55; ringPulse = 0;
+        renderHp();
+        scoreVal.textContent = '0';
+        comboVal.textContent = '0';
+        maxComboVal.textContent = '0';
+      }
+
+      function spawnOrb() {
+        const angles = [0, Math.PI, -Math.PI / 2, Math.PI / 2];
+        const a = angles[Math.floor(Math.random() * angles.length)];
+        const dist = Math.max(W, H) * 0.56 + 40;
+        const x = CX + Math.cos(a) * dist;
+        const y = CY + Math.sin(a) * dist;
+        const speed = Math.min(430, 210 + elapsed * 4.2);
+        const r = Math.random();
+        const kind = r < 0.24 ? 'red' : (r < 0.40 ? 'gold' : 'pink');
+        orbs.push({
+          x, y,
+          vx: -Math.cos(a) * speed,
+          vy: -Math.sin(a) * speed,
+          r: kind === 'gold' ? 18 : 20,
+          kind,
+          done: false
+        });
+      }
+
+      function addPopup(text, color) {
+        popups.push({ x: CX, y: CY - 72, text, color, life: 0.7 });
+      }
+
+      function finishGame() {
+        state = 'END';
+        document.getElementById('resScore').textContent = String(score);
+        document.getElementById('resCombo').textContent = maxCombo + 'x';
+        document.getElementById('resParries').textContent = String(totalParries);
+        endOverlay.classList.remove('hidden');
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({
+              type: 'HUB_EVENT',
+              gameId: 'parry-rush',
+              event: 'finish',
+              data: { score, maxCombo, parries: totalParries, time: Number(elapsed.toFixed(1)) }
+            }, '*');
+          }
+        } catch (_) {}
+      }
+
+      function hurt(msg) {
+        hp--;
+        combo = 0;
+        comboVal.textContent = '0';
+        renderHp();
+        playClip('miss', 0.55);
+        addPopup(msg, '#f43f5e');
+        if (hp <= 0) finishGame();
+      }
+
+      function attemptParry() {
+        if (state !== 'PLAYING') return;
+        ringPulse = 1;
+        let bestIdx = -1, bestDist = Infinity;
+        for (let i = 0; i < orbs.length; i++) {
+          const o = orbs[i];
+          if (o.done) continue;
+          const d = Math.hypot(o.x - CX, o.y - CY);
+          if (d <= RING_R + 30 && d < bestDist) {
+            bestDist = d; bestIdx = i;
+          }
+        }
+        if (bestIdx === -1) {
+          combo = 0;
+          comboVal.textContent = '0';
+          addPopup('空拍', '#94a3b8');
+          return;
+        }
+        const hit = orbs[bestIdx];
+        hit.done = true;
+        if (hit.kind === 'red') {
+          hurt('误触炸弹!');
+          return;
+        }
+        combo++;
+        totalParries++;
+        if (combo > maxCombo) maxCombo = combo;
+        const pts = (hit.kind === 'gold' ? 250 : 100) * Math.min(5, 1 + Math.floor(combo / 4));
+        score += pts;
+        scoreVal.textContent = String(score);
+        comboVal.textContent = String(combo);
+        maxComboVal.textContent = String(maxCombo);
+        playClip(hit.kind === 'gold' ? 'gold' : 'parry', 0.55);
+        addPopup((hit.kind === 'gold' ? 'GOLD PARRY +' : 'PARRY +') + pts, hit.kind === 'gold' ? '#facc15' : '#ff5ea8');
+        for (let i = 0; i < 14; i++) {
+          const ang = (Math.PI * 2 * i) / 14;
+          sparks.push({ x: hit.x, y: hit.y, vx: Math.cos(ang) * 190, vy: Math.sin(ang) * 190, life: 0.35, color: hit.kind === 'gold' ? '#facc15' : '#ff5ea8' });
+        }
+      }
+
+      function update(dt) {
+        if (state !== 'PLAYING') return;
+        elapsed += dt;
+        if (ringPulse > 0) ringPulse = Math.max(0, ringPulse - dt * 5);
+
+        spawnCd -= dt;
+        if (spawnCd <= 0) {
+          spawnOrb();
+          spawnCd = Math.max(0.36, 0.92 - elapsed * 0.011);
+        }
+
+        for (let i = orbs.length - 1; i >= 0; i--) {
+          const o = orbs[i];
+          o.x += o.vx * dt; o.y += o.vy * dt;
+          const dist = Math.hypot(o.x - CX, o.y - CY);
+          const dot = (CX - o.x) * o.vx + (CY - o.y) * o.vy;
+          if (o.done) { orbs.splice(i, 1); continue; }
+          if (dot < 0 && dist > RING_R + 42) {
+            if (o.kind !== 'red') hurt('漏掉招架!');
+            orbs.splice(i, 1);
+          }
+        }
+
+        for (let i = sparks.length - 1; i >= 0; i--) {
+          const s = sparks[i];
+          s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
+          if (s.life <= 0) sparks.splice(i, 1);
+        }
+        for (let i = popups.length - 1; i >= 0; i--) {
+          const p = popups[i];
+          p.y -= 42 * dt; p.life -= dt;
+          if (p.life <= 0) popups.splice(i, 1);
+        }
+      }
+
+      function render() {
+        ctx.fillStyle = '#140b18';
+        ctx.fillRect(0, 0, W, H);
+
+        // Cross guide tracks
+        ctx.strokeStyle = 'rgba(255, 94, 168, 0.14)';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(0, CY); ctx.lineTo(W, CY); ctx.moveTo(CX, 0); ctx.lineTo(CX, H); ctx.stroke();
+
+        // Center target ring
+        const rDraw = RING_R + ringPulse * 12;
+        ctx.fillStyle = ringPulse > 0 ? 'rgba(255, 94, 168, 0.25)' : 'rgba(255, 94, 168, 0.08)';
+        ctx.beginPath(); ctx.arc(CX, CY, rDraw, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = ringPulse > 0 ? '#ffd6ea' : '#ff5ea8';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        orbs.forEach(o => {
+          ctx.fillStyle = o.kind === 'red' ? '#dc2626' : (o.kind === 'gold' ? '#f5b82e' : '#ff5ea8');
+          ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#140d0a'; ctx.lineWidth = 3; ctx.stroke();
+          ctx.fillStyle = '#fff';
+          ctx.beginPath(); ctx.arc(o.x - 4, o.y - 4, o.r * 0.28, 0, Math.PI * 2); ctx.fill();
+        });
+
+        sparks.forEach(s => {
+          ctx.fillStyle = s.color;
+          ctx.globalAlpha = Math.max(0, s.life * 2.5);
+          ctx.beginPath(); ctx.arc(s.x, s.y, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 1;
+        });
+
+        ctx.font = '900 20px sans-serif';
+        ctx.textAlign = 'center';
+        popups.forEach(p => {
+          ctx.globalAlpha = Math.max(0, p.life * 1.5);
+          ctx.fillStyle = p.color;
+          ctx.fillText(p.text, p.x, p.y);
+          ctx.globalAlpha = 1;
+        });
+      }
+
+      let lastTs = 0;
+      function loop(ts) {
+        if (!lastTs) lastTs = ts;
+        const dt = Math.min(0.05, (ts - lastTs) / 1000);
+        lastTs = ts;
+        update(dt); render();
+        requestAnimationFrame(loop);
+      }
+
+      canvas.addEventListener('pointerdown', e => { e.preventDefault(); attemptParry(); });
+      window.addEventListener('keydown', e => {
+        if ((e.code === 'Space' || e.code === 'KeyJ' || e.code === 'KeyK') && !e.repeat) {
+          e.preventDefault(); attemptParry();
+        }
+      });
+
+      function startGame() {
+        reset();
+        state = 'PLAYING';
+        startOverlay.classList.add('hidden');
+        endOverlay.classList.add('hidden');
+      }
+      document.getElementById('btnStart').addEventListener('click', startGame);
+      document.getElementById('btnRetry').addEventListener('click', startGame);
+
+      reset();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

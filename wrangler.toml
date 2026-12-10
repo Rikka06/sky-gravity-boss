@@ -1,0 +1,7 @@
+name = "sky-arcade-hub"
+compatibility_date = "2026-01-01"
+pages_build_output_dir = "."
+
+[[kv_namespaces]]
+binding = "HUB_KV"
+id = "822aa326f6554878946521f6b9db7af8"
