@@ -200,9 +200,17 @@
       aimY: 0,
       aimAngle: 0,
       shootCd: 0,
+      shooting: false,
+      shotRecoil: 0,
       muzzleFlash: 0,
+      muzzleIdx: 0,
+      introPose: 0,
       runPhase: 0,
       runCycle: 0,
+      runDustTimer: 0,
+      jumpSpin: 0,
+      airTime: 0,
+      landTimer: 0,
       scaleX: 1,
       scaleY: 1,
       squashX: 1,
@@ -212,15 +220,20 @@
       jumpBuffer: 0,
       dashBuffer: 0,
       dashTime: 0,
+      dashExitTimer: 0,
       dashCd: 0,
       dashDir: 1,
       airDashUsed: false,
       parryTimer: 0,
       parryUsed: false,
       parryFlash: 0,
+      parryBurstTimer: 0,
+      parryBurstX: 0,
+      parryBurstY: 0,
       exPoseTimer: 0,
       superTimer: 0,
       invuln: 0,
+      hurtTimer: 0,
       hurtAnim: 0,
       grazeCd: 0
     };
@@ -331,6 +344,13 @@
         timer: 0,
         duration: KNOCKOUT_DURATION
       },
+      deathGhost: {
+        active: false,
+        x: 0,
+        y: 0,
+        timer: 0,
+        duration: 0.85
+      },
       player: createPlayer(diff),
       boss: boss,
       bullets: [],
@@ -415,6 +435,30 @@
         life: life,
         maxLife: life,
         color: (i % 2 === 0) ? '#f6ead4' : '#e0f2fe'
+      });
+    }
+  }
+
+  function spawnHeelDust(x, y, count, dir) {
+    if (!state) return;
+    var n = count || 1;
+    for (var i = 0; i < n; i++) {
+      if (state.smokePuffs.length > 80) {
+        state.smokePuffs.shift();
+      }
+      var spreadX = dir ? (-dir * (25 + Math.random() * 45)) : ((Math.random() - 0.5) * 110);
+      var life = 0.20 + Math.random() * 0.14;
+      var baseR = 5.5 + Math.random() * 4.5;
+      state.smokePuffs.push({
+        x: x + (Math.random() - 0.5) * 18,
+        y: y - 4 - Math.random() * 5,
+        vx: spreadX,
+        vy: -22 - Math.random() * 34,
+        r: baseR,
+        maxR: baseR * 1.7,
+        life: life,
+        maxLife: life,
+        color: '#f6ead4'
       });
     }
   }
@@ -821,6 +865,9 @@
     state.intro.active = false;
     state.gameState = 'PLAYING';
     state.fightTime = 0;
+    if (state.player) {
+      state.player.introPose = 0;
+    }
     var audio = getAudio();
     if (audio && typeof audio.startBgm === 'function') {
       try { audio.startBgm(1); } catch (e) {}
@@ -887,6 +934,45 @@
     return String(raw || FALLBACK_QUOTES.phase1);
   }
 
+  function enterDying() {
+    if (
+      !state ||
+      state.gameState === 'DYING' ||
+      state.gameState === 'LOSE' ||
+      state.gameState === 'KNOCKOUT' ||
+      state.gameState === 'WIN'
+    ) {
+      return;
+    }
+    var p = state.player;
+    state.gameState = 'DYING';
+    state.cutIn.active = false;
+    state.superBeam = null;
+    state.hitstop = 0;
+
+    var C = getConst();
+    state.deathGhost = {
+      active: true,
+      x: p ? p.x : 240,
+      y: p ? p.y : C.GROUND_Y,
+      timer: 0,
+      duration: 0.85
+    };
+
+    clearAllInputs();
+    hideToast();
+
+    var audio = getAudio();
+    if (audio && typeof audio.stopBgm === 'function') {
+      try { audio.stopBgm(); } catch (e) {}
+    }
+
+    if (p) {
+      spawnSmoke(p.x, p.y - 44, 7);
+    }
+    syncHud();
+  }
+
   function enterLose() {
     if (!state || state.gameState === 'LOSE' || state.gameState === 'KNOCKOUT' || state.gameState === 'WIN') {
       return;
@@ -894,6 +980,17 @@
     state.gameState = 'LOSE';
     state.cutIn.active = false;
     state.superBeam = null;
+    if (!state.deathGhost || !state.deathGhost.active) {
+      var C = getConst();
+      var p = state.player;
+      state.deathGhost = {
+        active: true,
+        x: p ? p.x : 240,
+        y: p ? p.y : C.GROUND_Y,
+        timer: 0.85,
+        duration: 0.85
+      };
+    }
     clearAllInputs();
     hideToast();
 
@@ -1121,13 +1218,41 @@
     }
   }
 
-  // Player hurtbox helper
+  // Player hurtbox & CupheadHero coordinate adapters
   function getPlayerHurtbox() {
     var p = state.player;
     if (p.ducking) {
-      return { cx: p.x, cy: p.y - 17, r: 12 };
+      return { cx: p.x, cy: p.y - 22, r: 13 };
     }
-    return { cx: p.x, cy: p.y - 32, r: 15 };
+    return { cx: p.x, cy: p.y - 44, r: 16 };
+  }
+
+  function getHeroMuzzlePos(p) {
+    if (SGB.CupheadHero && typeof SGB.CupheadHero.getMuzzlePos === 'function') {
+      var pos = SGB.CupheadHero.getMuzzlePos(p);
+      if (pos && typeof pos.x === 'number' && typeof pos.y === 'number') {
+        return pos;
+      }
+    }
+    var originY = p.ducking ? (p.y - 26) : (p.y - 48);
+    return {
+      x: p.x + p.aimX * 36,
+      y: originY + p.aimY * 32
+    };
+  }
+
+  function getHeroSuperOrigin(p) {
+    if (SGB.CupheadHero && typeof SGB.CupheadHero.getSuperOrigin === 'function') {
+      var pos = SGB.CupheadHero.getSuperOrigin(p);
+      if (pos && typeof pos.x === 'number' && typeof pos.y === 'number') {
+        return pos;
+      }
+    }
+    var dir = p.facing || 1;
+    return {
+      x: p.x + dir * 32,
+      y: p.y - 60
+    };
   }
 
   function getBossHurtboxSafe() {
@@ -1164,7 +1289,8 @@
 
     p.hp = Math.max(0, p.hp - 1);
     p.invuln = INVULN_AFTER_HIT;
-    p.hurtAnim = 0.38;
+    p.hurtTimer = 0.45;
+    p.hurtAnim = 0.45;
     p.parryTimer = 0;
     p.scaleX = 1.28;
     p.scaleY = 0.72;
@@ -1180,11 +1306,11 @@
     state.hitstopReason = 'hurt';
     state.screenFlash = 0.14;
     state.screenFlashColor = '#fecaca';
-    spawnParticles(p.x, p.y - 30, '#dc2626', 18, 320, 0.35);
-    spawnFloatText(p.x, p.y - 60, '-1 HP', '#dc2626', 1.1);
+    spawnParticles(p.x, p.y - 46, '#dc2626', 18, 320, 0.35);
+    spawnFloatText(p.x, p.y - 102, '-1 HP', '#dc2626', 1.1);
 
     if (p.hp <= 0) {
-      enterLose();
+      enterDying();
     }
   }
 
@@ -1222,10 +1348,11 @@
       p.vx = 0;
       p.vy = 0;
 
+      var superOrigin = getHeroSuperOrigin(p);
       state.superBeam = {
         active: false,
-        x: p.x + dir * 28,
-        y: p.y - 38,
+        x: superOrigin.x,
+        y: superOrigin.y,
         dir: dir,
         timer: 0,
         duration: SUPER_BEAM_DURATION,
@@ -1242,8 +1369,8 @@
       state.screenFlash = 0.16;
       state.screenFlashColor = '#e0f2fe';
       addShake(11, 0.36);
-      spawnParticles(p.x + dir * 24, p.y - 38, '#38bdf8', 22, 340, 0.2);
-      spawnFloatText(p.x, p.y - 78, 'SUPER ART!', '#f5b82e', 1.25);
+      spawnParticles(superOrigin.x, superOrigin.y, '#38bdf8', 22, 340, 0.2);
+      spawnFloatText(p.x, p.y - 108, 'SUPER ART!', '#f5b82e', 1.25);
       playSfx('superBeam');
       return;
     }
@@ -1266,11 +1393,14 @@
         ay = 0;
       }
       var angle = Math.atan2(ay, ax);
-      var bx = p.x + ax * 30;
-      var by = (p.ducking ? (p.y - 20) : (p.y - 36)) + ay * 24;
+      var exOrigin = getHeroMuzzlePos(p);
+      var bx = exOrigin.x;
+      var by = exOrigin.y;
 
       p.vx = -ax * 130;
       p.muzzleFlash = 0.12;
+      p.shotRecoil = 1;
+      p.muzzleIdx = (p.muzzleIdx + 1) % 3;
       p.scaleX = 0.82;
       p.scaleY = 1.2;
 
@@ -1292,7 +1422,7 @@
 
       addShake(5, 0.14);
       spawnSmoke(bx, by, 5);
-      spawnFloatText(p.x, p.y - 62, 'EX BLAST!', '#38bdf8', 1.05);
+      spawnFloatText(p.x, p.y - 104, 'EX BLAST!', '#38bdf8', 1.05);
       playSfx('exShot');
     }
   }
@@ -1304,7 +1434,7 @@
     if (p.parryTimer <= 0) return false;
 
     var px = p.x;
-    var py = p.y - 30;
+    var py = p.y - 44;
     var hitTarget = null;
     var hitX = px;
     var hitY = py;
@@ -1347,7 +1477,7 @@
         var sw = state.shockwaves[i];
         if (!sw || !sw.parryable || sw.parried) continue;
         var halfW = (sw.w || 46) * 0.5 + PARRY_RADIUS_BONUS;
-        var topY = sw.y - (sw.h || 52) - PARRY_RADIUS_BONUS - 8;
+        var topY = sw.y - (sw.h || 52) - PARRY_RADIUS_BONUS - 18;
         var botY = sw.y + 18;
         if (px >= sw.x - halfW && px <= sw.x + halfW && py >= topY && py <= botY) {
           sw.parried = true;
@@ -1366,6 +1496,9 @@
     p.parryUsed = false; // Enables multi-parry chains
     p.airDashUsed = false; // Resets air dash
     p.parryFlash = 0.35;
+    p.parryBurstTimer = 0.24;
+    p.parryBurstX = hitX;
+    p.parryBurstY = hitY;
     p.jumpBuffer = 0;
     p.vy = PARRY_BOUNCE_VEL;
     p.scaleX = 0.78;
@@ -1378,7 +1511,7 @@
     addShake(6, 0.14);
     spawnParticles(hitX, hitY, '#ff5ea8', 18, 340, 0.35);
     spawnParticles(hitX, hitY, '#ffd6ea', 8, 220, 0.25);
-    spawnFloatText(px, py - 48, 'PARRY!', '#ff5ea8', 1.15);
+    spawnFloatText(px, p.y - 104, 'PARRY!', '#ff5ea8', 1.15);
     playSfx('parry');
     return true;
   }
@@ -1398,14 +1531,20 @@
     if (p.jumpBuffer > 0) p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
     if (p.dashBuffer > 0) p.dashBuffer = Math.max(0, p.dashBuffer - dt);
     if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
+    if (p.dashExitTimer > 0) p.dashExitTimer = Math.max(0, p.dashExitTimer - dt);
     if (p.parryTimer > 0) p.parryTimer = Math.max(0, p.parryTimer - dt);
     if (p.parryFlash > 0) p.parryFlash = Math.max(0, p.parryFlash - dt);
+    if (p.parryBurstTimer > 0) p.parryBurstTimer = Math.max(0, p.parryBurstTimer - dt);
     if (p.shootCd > 0) p.shootCd = Math.max(0, p.shootCd - dt);
+    if (p.shotRecoil > 0) p.shotRecoil = Math.max(0, p.shotRecoil - dt * 9);
     if (p.muzzleFlash > 0) p.muzzleFlash = Math.max(0, p.muzzleFlash - dt);
+    if (p.landTimer > 0) p.landTimer = Math.max(0, p.landTimer - dt);
     if (p.exPoseTimer > 0) p.exPoseTimer = Math.max(0, p.exPoseTimer - dt);
     if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
+    if (p.hurtTimer > 0) p.hurtTimer = Math.max(0, p.hurtTimer - dt);
     if (p.hurtAnim > 0) p.hurtAnim = Math.max(0, p.hurtAnim - dt);
     if (p.grazeCd > 0) p.grazeCd = Math.max(0, p.grazeCd - dt);
+    p.shooting = false;
 
     // Relax squash & stretch smoothly back to 1 and fade smoke-dash trails
     p.scaleX += (1 - p.scaleX) * Math.min(1, dt * 14);
@@ -1454,7 +1593,7 @@
       }
       p.vy = 0;
       p.vx = p.dashDir * DASH_SPEED;
-      spawnSmoke(p.x, p.y - 30, 8);
+      spawnSmoke(p.x, p.y - 44, 8);
       playSfx('smokeDash');
     }
 
@@ -1471,8 +1610,9 @@
       }
       if (p.dashTime <= 0) {
         p.dashTime = 0;
+        p.dashExitTimer = 0.18;
         p.vx *= 0.35;
-        spawnSmoke(p.x, p.y - 30, 7);
+        spawnSmoke(p.x, p.y - 44, 7);
       }
       return;
     }
@@ -1499,10 +1639,12 @@
       p.parryUsed = false;
       p.scaleX = 0.8;
       p.scaleY = 1.25;
+      p.airTime = 0;
+      p.jumpSpin = 0;
       if (!isJumpHeld()) {
         p.vy *= JUMP_CUT_MULT;
       }
-      spawnSmoke(p.x, C.GROUND_Y - 4, 3);
+      spawnHeelDust(p.x, C.GROUND_Y, 3, 0);
       playSfx('jump');
     }
 
@@ -1516,7 +1658,7 @@
     p.y += p.vy * dt;
     p.x = clamp(p.x, PLAYER_MIN_X, C.CANVAS_W - PLAYER_MIN_X);
 
-    // Ground landing
+    // Ground landing & airborne somersault spin
     if (p.y >= C.GROUND_Y) {
       var wasAir = !p.onGround;
       p.y = C.GROUND_Y;
@@ -1526,22 +1668,35 @@
       p.airDashUsed = false;
       p.parryUsed = false;
       p.parryTimer = 0;
+      p.jumpSpin = 0;
+      p.airTime = 0;
       if (wasAir) {
         p.scaleX = 1.24;
         p.scaleY = 0.78;
-        spawnSmoke(p.x, C.GROUND_Y - 2, 3);
+        p.landTimer = 0.16;
+        spawnHeelDust(p.x, C.GROUND_Y, 4, 0);
       }
     } else {
       p.onGround = false;
+      p.airTime += dt;
+      if (p.superTimer <= 0 && p.exPoseTimer <= 0) {
+        p.jumpSpin += p.facing * dt * 13;
+      }
     }
 
-    // Run cycle animation
+    // Run cycle animation & heel dust puffs
     if (p.onGround && Math.abs(p.vx) > 20) {
       p.runCycle += dt * 15;
       p.runPhase = p.runCycle;
+      p.runDustTimer -= dt;
+      if (p.runDustTimer <= 0) {
+        p.runDustTimer = 0.14;
+        spawnHeelDust(p.x - p.facing * 14, C.GROUND_Y, 1, p.facing);
+      }
     } else {
       p.runCycle = 0;
       p.runPhase = 0;
+      p.runDustTimer = 0.04;
     }
 
     // 8-Way Cuphead Aim Vector
@@ -1571,24 +1726,28 @@
       checkParrySlap();
     }
 
-    // Peashooter Firing (Auto-Fire or Manual Shoot)
-    var wantShoot = state.autoFire || keys.shoot;
-    if (
+    // Peashooter Firing (Auto-Fire or Manual Shoot; hold auto-fire during INTRO pants-hike salute)
+    var inIntroHike = (state.gameState === 'INTRO' && Math.abs(p.vx) <= 22 && p.onGround);
+    var wantShoot = (!inIntroHike && state.autoFire) || keys.shoot;
+    var canShoot = (
       wantShoot &&
-      p.shootCd <= 0 &&
       p.dashTime <= 0 &&
       p.parryTimer <= 0 &&
       p.exPoseTimer <= 0.08
-    ) {
+    );
+    p.shooting = canShoot;
+    if (canShoot && p.shootCd <= 0) {
       p.shootCd = FIRE_INTERVAL;
-      p.muzzleFlash = 0.06;
+      p.muzzleFlash = 0.065;
+      p.shotRecoil = 1;
+      p.muzzleIdx = (p.muzzleIdx + 1) % 3;
       peaSpreadSign = -peaSpreadSign;
 
-      var originY = p.ducking ? (p.y - 20) : (p.y - 36);
-      var perpX = -p.aimY * peaSpreadSign * 3.5;
-      var perpY = p.aimX * peaSpreadSign * 3.5;
-      var bx = p.x + p.aimX * 28 + perpX;
-      var by = originY + p.aimY * 24 + perpY;
+      var muzzle = getHeroMuzzlePos(p);
+      var perpX = -p.aimY * peaSpreadSign * 2.5;
+      var perpY = p.aimX * peaSpreadSign * 2.5;
+      var bx = muzzle.x + perpX;
+      var by = muzzle.y + perpY;
 
       state.bullets.push({
         x: bx,
@@ -1681,8 +1840,9 @@
 
       beam.active = true;
       beam.timer += dt;
-      beam.x = state.player.x + beam.dir * 28;
-      beam.y = state.player.y - 38;
+      var curSuperOrigin = getHeroSuperOrigin(state.player);
+      beam.x = curSuperOrigin.x;
+      beam.y = curSuperOrigin.y;
       beam.hitX = undefined;
       beam.hitY = undefined;
 
@@ -1988,7 +2148,7 @@
       var lx = ls.ox + dx * proj;
       var ly = ls.oy + dy * proj;
       var lDist = hypot(pBox.cx - lx, pBox.cy - ly);
-      var beamHalfW = 14;
+      var beamHalfW = 11;
 
       if (lDist <= beamHalfW + pBox.r) {
         hurtPlayer('laser');
@@ -2279,7 +2439,24 @@
       return;
     }
 
+    if (mode === 'DYING') {
+      if (state.deathGhost && state.deathGhost.active) {
+        state.deathGhost.timer += dt;
+      }
+      if (state.boss) {
+        state.boss.animTime += dt;
+      }
+      updateVfx(dt);
+      if (!state.deathGhost || state.deathGhost.timer >= state.deathGhost.duration) {
+        enterLose();
+      }
+      return;
+    }
+
     if (mode === 'LOSE') {
+      if (state.deathGhost && state.deathGhost.active) {
+        state.deathGhost.timer += dt;
+      }
       updateVfx(dt);
       updateDeathProgressAnim(dt);
       return;
@@ -2292,6 +2469,10 @@
 
     if (mode === 'INTRO') {
       state.intro.timer += dt;
+      var introProgress = clamp(state.intro.timer / Math.max(0.01, state.intro.duration), 0, 1);
+      if (state.player) {
+        state.player.introPose = introProgress;
+      }
       if (state.intro.timer >= state.intro.duration * 0.52 && state.intro.stage === 1) {
         state.intro.stage = 2;
         state.intro.text = '准备... 开打！';

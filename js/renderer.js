@@ -1931,14 +1931,14 @@
 
   // =========================================================================
   // 4. CUPHEAD WEAPONS: PEASHOOTER, EX MEGA BLAST & SUPER ART I BEAM
+  // (Fallback renderers used only if window.SGB.CupheadHero is unavailable)
   // =========================================================================
-  function drawBulletsAndBeam(ctx, state, t) {
-    var pal = getPalette();
+  function drawFallbackBullets(ctx, state, t) {
     var bullets = state && state.bullets;
-
     if (bullets && bullets.length > 0) {
       for (var i = 0; i < bullets.length; i++) {
         var b = bullets[i];
+        if (!b) continue;
         if (b.kind === 'ex') {
           drawExMegaBlast(ctx, b, t);
         } else {
@@ -1946,8 +1946,9 @@
         }
       }
     }
+  }
 
-    // Super Art I giant horizontal comic energy torrent
+  function drawFallbackSuperBeam(ctx, state, t) {
     var sb = state && state.superBeam;
     if (sb && sb.active !== false && (sb.life === undefined || sb.life > 0)) {
       drawSuperArtBeam(ctx, sb, state, t);
@@ -2663,8 +2664,10 @@
       ctx.restore();
     }
 
-    // Comic burst particles
+    // Comic burst & Cuphead 4-petal impact cross-spark particles
     var particles = state.particles;
+    var hero = SGB.CupheadHero;
+    var hasHitSpark = !!(hero && typeof hero.drawHitSpark === 'function');
     if (particles && particles.length > 0) {
       ctx.save();
       for (var pi = 0; pi < particles.length; pi++) {
@@ -2673,10 +2676,22 @@
         var pRatio = clamp((pt.life || 0) / pMax, 0, 1);
         var pr = (pt.r || pt.size || 4.5) * (0.45 + pRatio * 0.65);
 
-        ctx.globalAlpha = pRatio;
-        if (pt.shape === 'star' || pt.kind === 'star') {
-          drawFourPointSparkle(ctx, pt.x, pt.y, pr * 1.8, (pt.rot || 0) + t * 8, pt.color || pal.gold, pal.ink, 1.6);
+        if ((pt.shape === 'spark' || pt.kind === 'spark') && hasHitSpark) {
+          hero.drawHitSpark(ctx, pt.x, pt.y, pRatio, pt.color || pal.cyan);
+        } else if (pt.shape === 'star' || pt.kind === 'star') {
+          if (hasHitSpark && pRatio > 0.35 && (pt.color === '#38bdf8' || pt.color === '#f5b82e' || pt.color === '#ff5ea8')) {
+            ctx.save();
+            ctx.translate(pt.x, pt.y);
+            ctx.scale(0.68, 0.68);
+            hero.drawHitSpark(ctx, 0, 0, pRatio, pt.color);
+            ctx.restore();
+          } else {
+            ctx.globalAlpha = pRatio;
+            drawFourPointSparkle(ctx, pt.x, pt.y, pr * 1.9, (pt.rot || 0) + t * 8, pt.color || pal.gold, pal.ink, 1.8);
+            drawFourPointSparkle(ctx, pt.x, pt.y, pr * 0.9, (pt.rot || 0) + t * 8, '#ffffff', null, 0);
+          }
         } else {
+          ctx.globalAlpha = pRatio;
           ctx.fillStyle = pt.color || pal.cream;
           ctx.strokeStyle = pal.ink;
           ctx.lineWidth = 1.6;
@@ -3137,12 +3152,36 @@
       ctx.translate(shakeX, shakeY);
     }
 
-    // Layered 1930s Cuphead render order
+    // Layered 1930s Cuphead render order (delegating Cuphead hero & weapons to SGB.CupheadHero)
+    var hero = SGB.CupheadHero;
+    var isDyingOrLost = (state.gameState === 'DYING' || state.gameState === 'LOSE');
+
     drawArena(ctx, state, t);
     drawBoss(ctx, state, t);
     drawHazards(ctx, state, t);
-    drawBulletsAndBeam(ctx, state, t);
-    drawPlayer(ctx, state, t);
+
+    if (hero && typeof hero.drawBullets === 'function') {
+      hero.drawBullets(ctx, state, t);
+    } else {
+      drawFallbackBullets(ctx, state, t);
+    }
+
+    if (hero && typeof hero.drawSuperBeam === 'function') {
+      hero.drawSuperBeam(ctx, state, t);
+    } else {
+      drawFallbackSuperBeam(ctx, state, t);
+    }
+
+    if (isDyingOrLost) {
+      if (hero && typeof hero.drawDeathGhost === 'function') {
+        hero.drawDeathGhost(ctx, state, t);
+      }
+    } else if (hero && typeof hero.drawPlayer === 'function') {
+      hero.drawPlayer(ctx, state, t);
+    } else {
+      drawPlayer(ctx, state, t);
+    }
+
     drawEffects(ctx, state, t);
 
     // Foreground theater proscenium curtain framing the stage edges

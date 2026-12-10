@@ -4,7 +4,8 @@ A 1930s Cuphead-inspired 16:9 HTML5 Canvas boss-rush battle built with vanilla J
 
 ## Features (v2 Cuphead Rebuild)
 
-- **1930s Vintage Presentation**: Hand-painted Inkwell carnival stage backdrops (`bg_stage_p1.webp` crossfading into `bg_stage_rage.webp` across phases), foreground velvet proscenium curtain (`stage_curtain.webp`), subtle film grain/vignette, and pixel-faithful 13-frame real-photo BOSS sprite animation (`boss_sheet.webp`).
+- **1930s Vintage Presentation**: Hand-painted Inkwell carnival stage backdrops (`bg_stage_p1.webp` crossfading into `bg_stage_rage.webp` across phases), foreground velvet proscenium curtain (`stage_curtain.webp`), subtle film grain/vignette, a dedicated `~98px` authentic 1930s Fleischer Cuphead hero (`js/cuphead-hero.js`), and pixel-faithful 13-frame real-photo BOSS sprite animation (`boss_sheet.webp`).
+- **Authentic Cuphead Animations**: 12 animated hero states including the pre-fight double pants-hike intro salute, jazz idle knee-bounce, rubber-hose run cycle, compact duck, 8-way finger-gun aim with 3-shape starburst muzzle flash, tucked spinning somersault jump, Pink Parry slap burst, billowing Smoke Bomb cloud dash, EX arched-back blast recoil, 90-degree tilted-mug Super Art I liquid energy torrent, hurt shock expression, and floating angel-ghost death sequence.
 - **3-Phase Boss Combat**: Dynamic difficulty (`Simple` / `Regular`), 3 escalating phases (`100% -> 66% -> 33% -> 0%`), and 4 telegraphed skills (`SKY_SLAM` with dual shockwaves, `ROLL_BALL` with wall bounces, `GLASSES_LASER` low-jump and high-duck sweeps, and `SPREAD_BARRAGE` falling waves with safe gaps).
 - **Cuphead Combat Mechanics**:
   - **Peashooter & 8-Way Aim**: Continuous cyan dart fire with Auto-Fire enabled by default and upward/diagonal aiming.
@@ -39,7 +40,8 @@ A 1930s Cuphead-inspired 16:9 HTML5 Canvas boss-rush battle built with vanilla J
 - `js/config.js`: Shared constants, palette, 13-frame animation map, difficulty configs, quotes, and asset paths (`window.SGB`).
 - `js/audio.js`: Zero-dependency Web Audio API 1930s swing BGM scheduler and cartoon SFX synthesizer.
 - `js/boss.js`: 3-phase Boss AI, attack telegraphs, pink parryables, and hazard physics.
-- `js/renderer.js`: 60 FPS Canvas 2D renderer for hand-painted stage layers, proscenium curtain, rubber-hose protagonist, pixel-faithful BOSS sprite, VFX, and banners.
+- `js/cuphead-hero.js`: Dedicated authentic 1930s Fleischer Cuphead character renderer (`window.SGB.CupheadHero`) covering all 12 hero poses, exact fingertip/mug-rim weapon origins, tapered Peashooter darts, EX Mega Blast, tilted-mug Super Art I beam, hit cross-sparks, and angel-ghost death animation.
+- `js/renderer.js`: 60 FPS Canvas 2D renderer for hand-painted stage layers, proscenium curtain, pixel-faithful BOSS sprite, delegated Cuphead hero/weapons, VFX, and banners.
 - `js/game.js`: Core gameplay loop, physics, Parry/EX/Super combat, multi-touch pointer routing, grading, and overlay controller.
 
 ## Assets
