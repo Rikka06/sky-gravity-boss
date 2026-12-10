@@ -870,10 +870,10 @@
     if (dom.joystickZone) dom.joystickZone.classList.remove('active');
     if (dom.joystickBase) {
       dom.joystickBase.classList.remove('active', 'dir-left', 'dir-right', 'dir-up', 'dir-down');
-      dom.joystickBase.style.transform = '';
+      dom.joystickBase.style.transform = 'translate3d(0, 0, 0)';
     }
     if (dom.joystickKnob) {
-      dom.joystickKnob.style.transform = 'translate3d(0px, 0px, 0)';
+      dom.joystickKnob.style.transform = 'translate3d(0, 0, 0)';
     }
     syncDpadPressedVisuals();
   }
@@ -3218,7 +3218,7 @@
         joy.maxR = getJoystickMaxR();
 
         var rotated = isCssRotated();
-        var shiftLimit = isEffectiveLandscape() ? 22 : 12;
+        var zoneRect = dom.joystickZone.getBoundingClientRect();
         var refEl = dom.joystickBase || dom.joystickZone;
         var rect = refEl.getBoundingClientRect();
         var curScreenCx = rect.left + rect.width * 0.5;
@@ -3231,8 +3231,17 @@
         var localOffX = rotated ? rawOffY : rawOffX;
         var localOffY = rotated ? -rawOffX : rawOffY;
 
-        joy.shiftX = clamp(localOffX, -shiftLimit, shiftLimit);
-        joy.shiftY = clamp(localOffY, -shiftLimit, shiftLimit);
+        // Allow full floating centering anywhere inside #joystickZone, clamped only so the
+        // visible #joystickBase ring never clips outside #joystickZone
+        var zoneW = rotated ? zoneRect.height : zoneRect.width;
+        var zoneH = rotated ? zoneRect.width : zoneRect.height;
+        var baseW = rotated ? rect.height : rect.width;
+        var baseH = rotated ? rect.width : rect.height;
+        var maxShiftX = Math.max(12, (zoneW - baseW) * 0.5);
+        var maxShiftY = Math.max(12, (zoneH - baseH) * 0.5);
+
+        joy.shiftX = clamp(localOffX, -maxShiftX, maxShiftX);
+        joy.shiftY = clamp(localOffY, -maxShiftY, maxShiftY);
 
         // Store origin in screen space matching the shifted local center
         joy.originX = rotated ? (restScreenCx - joy.shiftY) : (restScreenCx + joy.shiftX);
