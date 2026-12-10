@@ -36,31 +36,28 @@
     }
 
     .viewport {
+      position: relative;
       width: 100%;
-      height: 100%;
+      height: 100dvh;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
       padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
       background: radial-gradient(circle at 50% 35%, #162038 0%, #070b14 75%);
     }
 
+    /* Strict 16:9 responsive stage */
     .stage {
       position: relative;
-      width: min(100vw, calc(100vh * 16 / 9));
-      height: min(100vh, calc(100vw * 9 / 16));
+      width: min(100vw, calc(100dvh * 16 / 9));
+      height: min(100dvh, calc(100vw * 9 / 16));
       aspect-ratio: 16 / 9;
       background: #0f172a;
       border-radius: 14px;
       overflow: hidden;
+      flex-shrink: 0;
       box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.10);
-    }
-
-    @media (max-width: 900px) {
-      .stage {
-        border-radius: 0;
-        box-shadow: none;
-      }
     }
 
     canvas#gameCanvas {
@@ -77,15 +74,16 @@
       box-shadow: var(--glass-shadow);
     }
 
+    /* Top HUD inside stage */
     .hud {
       position: absolute;
-      top: 10px;
-      left: 12px;
-      right: 12px;
+      top: 8px;
+      left: 10px;
+      right: 10px;
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
       pointer-events: none;
       z-index: 10;
     }
@@ -93,22 +91,22 @@
     .hud-left {
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      min-width: 110px;
+      gap: 4px;
+      flex-shrink: 0;
     }
 
     .hearts-pill {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 5px 10px;
+      gap: 5px;
+      padding: 4px 8px;
       border-radius: 999px;
       width: fit-content;
     }
 
     .heart-icon {
-      width: 16px;
-      height: 16px;
+      width: 14px;
+      height: 14px;
       transition: transform 0.2s ease, opacity 0.2s ease;
     }
 
@@ -122,29 +120,30 @@
       gap: 8px;
       font-size: 11px;
       font-weight: 600;
-      letter-spacing: 0.03em;
-      color: rgba(248, 250, 252, 0.85);
-      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
-      padding-left: 4px;
+      letter-spacing: 0.02em;
+      color: rgba(248, 250, 252, 0.88);
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+      padding-left: 2px;
     }
 
     .boss-bar-wrap {
       flex: 1;
-      max-width: 440px;
+      max-width: 420px;
+      min-width: 120px;
       display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 6px 12px 6px 6px;
+      gap: 8px;
+      padding: 4px 10px 4px 5px;
       border-radius: 999px;
-      background: rgba(15, 23, 42, 0.62);
+      background: rgba(15, 23, 42, 0.68);
       border: 1px solid rgba(255, 255, 255, 0.18);
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
     }
 
     .boss-avatar {
-      width: 34px;
-      height: 34px;
+      width: 30px;
+      height: 30px;
       border-radius: 50%;
       object-fit: cover;
       border: 2px solid rgba(244, 63, 94, 0.85);
@@ -163,22 +162,24 @@
       align-items: center;
       font-size: 11px;
       font-weight: 700;
-      margin-bottom: 4px;
-      letter-spacing: 0.04em;
+      margin-bottom: 3px;
+      white-space: nowrap;
+      gap: 6px;
     }
 
     .phase-tag {
-      font-size: 10px;
-      padding: 1px 6px;
+      font-size: 9px;
+      padding: 1px 5px;
       border-radius: 4px;
       background: rgba(244, 63, 94, 0.28);
       border: 1px solid rgba(244, 63, 94, 0.6);
       color: #fda4af;
+      flex-shrink: 0;
     }
 
     .hp-track {
       width: 100%;
-      height: 8px;
+      height: 7px;
       border-radius: 999px;
       background: rgba(255, 255, 255, 0.14);
       overflow: hidden;
@@ -196,11 +197,12 @@
       display: flex;
       gap: 6px;
       pointer-events: auto;
+      flex-shrink: 0;
     }
 
     .icon-btn {
-      width: 34px;
-      height: 34px;
+      width: 32px;
+      height: 32px;
       border-radius: 50%;
       display: flex;
       align-items: center;
@@ -216,40 +218,60 @@
     }
 
     .icon-btn svg {
-      width: 16px;
-      height: 16px;
+      width: 15px;
+      height: 15px;
     }
 
-    .touch-layer {
+    .skill-toast {
       position: absolute;
-      inset: 0;
+      top: 50px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-6px);
+      padding: 3px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #fef08a;
+      background: rgba(15, 23, 42, 0.82);
+      border: 1px solid rgba(250, 204, 21, 0.45);
+      opacity: 0;
       pointer-events: none;
-      z-index: 12;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      z-index: 11;
+      white-space: nowrap;
     }
 
-    .dpad-group {
-      position: absolute;
-      left: 16px;
-      bottom: 14px;
-      display: flex;
-      gap: 12px;
-      pointer-events: auto;
+    .skill-toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
     }
 
-    .action-group {
-      position: absolute;
-      right: 16px;
-      bottom: 14px;
+    /* Touch Controls: overlay in landscape, dedicated handheld deck in portrait */
+    .touch-deck {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 0 max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
       display: flex;
-      gap: 12px;
       align-items: flex-end;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    .dpad-group, .action-group {
+      display: flex;
+      gap: 12px;
+      align-items: center;
       pointer-events: auto;
     }
 
     .ctrl-btn {
       position: relative;
-      width: clamp(50px, 8.5vw, 68px);
-      height: clamp(50px, 8.5vw, 68px);
+      width: 62px;
+      height: 62px;
       border-radius: 50%;
       display: flex;
       flex-direction: column;
@@ -258,7 +280,7 @@
       color: var(--text);
       font-size: 10px;
       font-weight: 700;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.04em;
       cursor: pointer;
       touch-action: none;
       transition: transform 0.08s ease, background 0.1s ease, border-color 0.1s ease;
@@ -267,12 +289,12 @@
     .ctrl-btn.pressed {
       transform: scale(0.90);
       background: var(--glass-bg-active);
-      border-color: rgba(255, 255, 255, 0.7);
+      border-color: rgba(255, 255, 255, 0.72);
     }
 
     .ctrl-btn.btn-dash {
-      width: clamp(46px, 7.6vw, 60px);
-      height: clamp(46px, 7.6vw, 60px);
+      width: 56px;
+      height: 56px;
       border-color: rgba(56, 189, 248, 0.55);
     }
 
@@ -289,20 +311,128 @@
     .ctrl-label {
       margin-top: 1px;
       font-size: 9px;
-      opacity: 0.85;
+      opacity: 0.88;
       pointer-events: none;
     }
 
+    /* Portrait Phone Layout: Handheld Console Style (16:9 top/middle + controls below) */
+    @media (orientation: portrait) {
+      .viewport {
+        justify-content: center;
+        gap: 20px;
+      }
+
+      .stage {
+        width: 100vw;
+        height: calc(100vw * 9 / 16);
+        border-radius: 0;
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65);
+      }
+
+      .hud {
+        top: 6px;
+        left: 6px;
+        right: 6px;
+        gap: 6px;
+      }
+
+      .hearts-pill {
+        padding: 3px 6px;
+        gap: 3px;
+      }
+
+      .heart-icon {
+        width: 11px;
+        height: 11px;
+      }
+
+      .stats-row {
+        font-size: 9px;
+        gap: 5px;
+      }
+
+      .boss-bar-wrap {
+        padding: 3px 8px 3px 4px;
+        gap: 6px;
+      }
+
+      .boss-avatar {
+        width: 22px;
+        height: 22px;
+      }
+
+      .boss-header {
+        font-size: 9px;
+        margin-bottom: 2px;
+      }
+
+      .hp-track {
+        height: 5px;
+      }
+
+      .icon-btn {
+        width: 26px;
+        height: 26px;
+      }
+
+      .icon-btn svg {
+        width: 13px;
+        height: 13px;
+      }
+
+      .skill-toast {
+        top: 38px;
+        font-size: 10px;
+        padding: 2px 10px;
+      }
+
+      .touch-deck {
+        position: static;
+        width: 100%;
+        padding: 10px 20px 20px;
+        align-items: center;
+      }
+
+      .ctrl-btn {
+        width: 68px;
+        height: 68px;
+      }
+
+      .ctrl-btn.btn-dash {
+        width: 60px;
+        height: 60px;
+      }
+    }
+
+    /* Short Landscape Mobile */
+    @media (orientation: landscape) and (max-height: 500px) {
+      .stage {
+        border-radius: 0;
+        box-shadow: none;
+      }
+
+      .ctrl-btn {
+        width: 54px;
+        height: 54px;
+      }
+
+      .ctrl-btn.btn-dash {
+        width: 48px;
+        height: 48px;
+      }
+    }
+
+    /* Full-Viewport Overlay Screens (NEVER clipped by 16:9 stage!) */
     .overlay {
-      position: absolute;
+      position: fixed;
       inset: 0;
-      background: rgba(7, 11, 20, 0.72);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
+      background: rgba(7, 11, 20, 0.78);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
       display: flex;
       align-items: center;
       justify-content: center;
-      z-index: 20;
+      z-index: 30;
       padding: 16px;
       transition: opacity 0.2s ease;
     }
@@ -313,31 +443,34 @@
     }
 
     .panel {
-      width: min(460px, 92%);
-      background: rgba(15, 23, 42, 0.92);
+      width: min(440px, 94vw);
+      max-height: 92dvh;
+      overflow-y: auto;
+      background: rgba(15, 23, 42, 0.94);
       border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 18px;
-      padding: 20px 24px;
+      padding: 18px 20px;
       text-align: center;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
     }
 
     .panel-top {
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 14px;
-      margin-bottom: 12px;
+      gap: 12px;
+      margin-bottom: 10px;
     }
 
     .panel-avatar {
-      width: 58px;
-      height: 58px;
+      width: 52px;
+      height: 52px;
       border-radius: 50%;
       object-fit: cover;
       border: 2px solid var(--danger);
-      box-shadow: 0 0 20px rgba(244, 63, 94, 0.4);
+      box-shadow: 0 0 18px rgba(244, 63, 94, 0.4);
       background: #1e293b;
+      flex-shrink: 0;
     }
 
     .panel-title-wrap {
@@ -345,7 +478,7 @@
     }
 
     .panel h1 {
-      font-size: clamp(18px, 3vw, 24px);
+      font-size: clamp(18px, 4.5vw, 22px);
       font-weight: 800;
       letter-spacing: 0.04em;
       color: #fff;
@@ -362,12 +495,12 @@
       flex-wrap: wrap;
       justify-content: center;
       gap: 6px;
-      margin: 12px 0 16px;
+      margin: 10px 0 14px;
     }
 
     .skill-pill {
       font-size: 11px;
-      padding: 4px 9px;
+      padding: 4px 8px;
       border-radius: 6px;
       background: rgba(255, 255, 255, 0.06);
       border: 1px solid rgba(255, 255, 255, 0.12);
@@ -377,7 +510,7 @@
     .hint-line {
       font-size: 11px;
       color: #94a3b8;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
       line-height: 1.5;
     }
 
@@ -411,7 +544,7 @@
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 8px;
-      margin: 14px 0 18px;
+      margin: 12px 0 16px;
     }
 
     .result-card {
@@ -427,34 +560,10 @@
     }
 
     .result-val {
-      font-size: 17px;
+      font-size: 16px;
       font-weight: 800;
       color: #f8fafc;
       margin-top: 2px;
-    }
-
-    .skill-toast {
-      position: absolute;
-      top: 56px;
-      left: 50%;
-      transform: translateX(-50%) translateY(-8px);
-      padding: 4px 14px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      color: #fef08a;
-      background: rgba(15, 23, 42, 0.78);
-      border: 1px solid rgba(250, 204, 21, 0.45);
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.18s ease, transform 0.18s ease;
-      z-index: 11;
-    }
-
-    .skill-toast.show {
-      opacity: 1;
-      transform: translateX(-50%) translateY(0);
     }
   </style>
 </head>
@@ -486,6 +595,14 @@
         </div>
 
         <div class="hud-actions">
+          <button class="icon-btn glass" id="btnFullscreen" aria-label="全屏横屏" title="全屏横屏">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <polyline points="9 21 3 21 3 15"></polyline>
+              <line x1="21" y1="3" x2="14" y2="10"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+          </button>
           <button class="icon-btn glass" id="btnMute" aria-label="音效开关" title="音效开关">
             <svg id="iconSoundOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
@@ -511,93 +628,95 @@
       </div>
 
       <div class="skill-toast" id="skillToast">泰山压顶</div>
+    </div>
 
-      <div class="touch-layer">
-        <div class="dpad-group">
-          <button class="ctrl-btn glass" id="btnLeft" aria-label="向左移动">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="15 18 9 12 15 6"></polyline>
-            </svg>
-            <span class="ctrl-label">左移</span>
-          </button>
-          <button class="ctrl-btn glass" id="btnRight" aria-label="向右移动">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="9 18 15 12 9 6"></polyline>
-            </svg>
-            <span class="ctrl-label">右移</span>
-          </button>
-        </div>
-
-        <div class="action-group">
-          <button class="ctrl-btn glass btn-dash" id="btnDash" aria-label="冲刺闪避">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M5 12h14"></path>
-              <polyline points="13 6 19 12 13 18"></polyline>
-            </svg>
-            <span class="ctrl-label">冲刺</span>
-          </button>
-          <button class="ctrl-btn glass btn-jump" id="btnJump" aria-label="跳跃">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="18 15 12 9 6 15"></polyline>
-            </svg>
-            <span class="ctrl-label">二段跳</span>
-          </button>
-        </div>
+    <!-- Mobile Touch Deck (Below 16:9 stage in portrait, overlaid at bottom corners in landscape) -->
+    <div class="touch-deck">
+      <div class="dpad-group">
+        <button class="ctrl-btn glass" id="btnLeft" aria-label="向左移动">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+          <span class="ctrl-label">左移</span>
+        </button>
+        <button class="ctrl-btn glass" id="btnRight" aria-label="向右移动">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="9 18 15 12 9 6"></polyline>
+          </svg>
+          <span class="ctrl-label">右移</span>
+        </button>
       </div>
 
-      <div class="overlay" id="startOverlay">
-        <div class="panel">
-          <div class="panel-top">
-            <img class="panel-avatar" id="startAvatar" src="assets/boss_avatar.webp" alt="BOSS" onerror="this.style.display='none'" />
-            <div class="panel-title-wrap">
-              <h1>天降重力霸主</h1>
-              <div class="subtitle">16:9 横版 BOSS 躲避战 · 13 帧实拍序列动画</div>
-            </div>
-          </div>
-          <div class="skill-pills">
-            <span class="skill-pill">泰山压顶 + 冲击波</span>
-            <span class="skill-pill">球形滚压反弹</span>
-            <span class="skill-pill">眼镜死光扫射</span>
-            <span class="skill-pill">摊手连环空投</span>
-            <span class="skill-pill">二阶段狂暴连砸</span>
-          </div>
-          <div class="hint-line">
-            触屏使用左下方向键与右下「冲刺 / 二段跳」；键盘支持 A/D 或方向键、Space 跳跃、Shift 冲刺。<br />
-            躲避技能并拾取 BOSS 硬直掉落的能量球可快速削减 BOSS 血量。
-          </div>
-          <button class="primary-btn" id="btnStart">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
-            <span>开始挑战</span>
-          </button>
-        </div>
+      <div class="action-group">
+        <button class="ctrl-btn glass btn-dash" id="btnDash" aria-label="冲刺闪避">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12h14"></path>
+            <polyline points="13 6 19 12 13 18"></polyline>
+          </svg>
+          <span class="ctrl-label">冲刺</span>
+        </button>
+        <button class="ctrl-btn glass btn-jump" id="btnJump" aria-label="跳跃">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="18 15 12 9 6 15"></polyline>
+          </svg>
+          <span class="ctrl-label">二段跳</span>
+        </button>
       </div>
+    </div>
 
-      <div class="overlay hidden" id="endOverlay">
-        <div class="panel">
-          <h1 id="endTitle">挑战失败</h1>
-          <div class="subtitle" id="endSub">被泰山压顶正面命中</div>
-          <div class="result-grid">
-            <div class="result-card">
-              <div class="result-label">存活时间</div>
-              <div class="result-val" id="resTime">0.0s</div>
-            </div>
-            <div class="result-card">
-              <div class="result-label">擦边闪避</div>
-              <div class="result-val" id="resGraze">0</div>
-            </div>
-            <div class="result-card">
-              <div class="result-label">BOSS 剩余血量</div>
-              <div class="result-val" id="resBossHp">100%</div>
-            </div>
+    <!-- Full-Viewport Overlays -->
+    <div class="overlay" id="startOverlay">
+      <div class="panel">
+        <div class="panel-top">
+          <img class="panel-avatar" id="startAvatar" src="assets/boss_avatar.webp" alt="BOSS" onerror="this.style.display='none'" />
+          <div class="panel-title-wrap">
+            <h1>天降重力霸主</h1>
+            <div class="subtitle">16:9 横版 BOSS 躲避战 · 13 帧实拍序列动画</div>
           </div>
-          <button class="primary-btn" id="btnRestart">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="23 4 23 10 17 10"></polyline>
-              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
-            </svg>
-            <span>再来一局</span>
-          </button>
         </div>
+        <div class="skill-pills">
+          <span class="skill-pill">泰山压顶 + 冲击波</span>
+          <span class="skill-pill">球形滚压反弹</span>
+          <span class="skill-pill">眼镜死光扫射</span>
+          <span class="skill-pill">摊手连环空投</span>
+          <span class="skill-pill">二阶段狂暴连砸</span>
+        </div>
+        <div class="hint-line">
+          触屏使用左下方向键与右下「冲刺 / 二段跳」（横竖屏均已适配）；键盘支持 A/D、Space 跳跃、Shift 冲刺。<br />
+          躲避技能并拾取 BOSS 硬直掉落的能量球可快速削减 BOSS 血量。
+        </div>
+        <button class="primary-btn" id="btnStart">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+          <span>开始挑战</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="endOverlay">
+      <div class="panel">
+        <h1 id="endTitle">挑战失败</h1>
+        <div class="subtitle" id="endSub">被泰山压顶正面命中</div>
+        <div class="result-grid">
+          <div class="result-card">
+            <div class="result-label">存活时间</div>
+            <div class="result-val" id="resTime">0.0s</div>
+          </div>
+          <div class="result-card">
+            <div class="result-label">擦边闪避</div>
+            <div class="result-val" id="resGraze">0</div>
+          </div>
+          <div class="result-card">
+            <div class="result-label">BOSS 剩余血量</div>
+            <div class="result-val" id="resBossHp">100%</div>
+          </div>
+        </div>
+        <button class="primary-btn" id="btnRestart">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+          </svg>
+          <span>再来一局</span>
+        </button>
       </div>
     </div>
   </div>
@@ -633,6 +752,7 @@
       const btnRestart = document.getElementById('btnRestart');
       const btnMute = document.getElementById('btnMute');
       const btnPause = document.getElementById('btnPause');
+      const btnFullscreen = document.getElementById('btnFullscreen');
       const iconSoundOn = document.getElementById('iconSoundOn');
       const iconSoundOff = document.getElementById('iconSoundOff');
       const iconPause = document.getElementById('iconPause');
@@ -1403,6 +1523,18 @@
         AudioFX.init(); AudioFX.muted = !AudioFX.muted;
         iconSoundOn.style.display = AudioFX.muted ? 'none' : 'block';
         iconSoundOff.style.display = AudioFX.muted ? 'block' : 'none';
+      });
+      btnFullscreen.addEventListener('click', () => {
+        AudioFX.init();
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen().then(() => {
+            if (screen.orientation && screen.orientation.lock) {
+              screen.orientation.lock('landscape').catch(() => {});
+            }
+          }).catch(() => {});
+        } else {
+          document.exitFullscreen().catch(() => {});
+        }
       });
 
       window.addEventListener('load', () => {
