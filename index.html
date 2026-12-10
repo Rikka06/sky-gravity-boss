@@ -9,95 +9,88 @@
 </head>
 <body>
   <div class="viewport">
-    <!-- Portrait-only Vintage Theater Marquee -->
-    <div class="portrait-marquee" aria-hidden="true">
-      <svg class="marquee-star" viewBox="0 0 24 24" fill="currentColor">
-        <polygon points="12 2 14.9 8.6 22 9.3 16.6 14 18.2 21 12 17.3 5.8 21 7.4 14 2 9.3 9.1 8.6 12 2"></polygon>
-      </svg>
-      <span class="marquee-text">INKWELL STAGE · 天降重力霸主</span>
-      <svg class="marquee-star" viewBox="0 0 24 24" fill="currentColor">
-        <polygon points="12 2 14.9 8.6 22 9.3 16.6 14 18.2 21 12 17.3 5.8 21 7.4 14 2 9.3 9.1 8.6 12 2"></polygon>
-      </svg>
-    </div>
-
-    <!-- Strict 16:9 Stage -->
-    <div class="stage" id="stage">
-      <canvas id="gameCanvas" width="1280" height="720"></canvas>
-
-      <!-- Top HUD: 3 clean non-overlapping sections -->
-      <div class="hud">
-        <!-- Left: Cuphead HP Badge + 5-Card Super Meter + Stats -->
-        <div class="hud-left">
-          <div class="hud-vitals">
-            <div class="hp-badge" id="hpBadge" aria-label="生命值">HP 3</div>
-            <div class="cards-meter" id="cardsMeter" aria-label="五牌必杀能量">
-              <div class="card-slot"><div class="card-fill"></div></div>
-              <div class="card-slot"><div class="card-fill"></div></div>
-              <div class="card-slot"><div class="card-fill"></div></div>
-              <div class="card-slot"><div class="card-fill"></div></div>
-              <div class="card-slot"><div class="card-fill"></div></div>
-            </div>
-          </div>
-          <div class="stats-row">
-            <span>存活 <strong id="timeVal">0.0</strong>s</span>
-            <span class="stat-parry">招架 <strong id="parryVal">0</strong></span>
+    <!-- Top HUD: Clean top bar ABOVE stage in Portrait; sleek top overlay in Landscape -->
+    <header class="hud" id="hud">
+      <!-- Left: Cuphead HP Badge + 5-Card Super Meter + Stats -->
+      <div class="hud-left">
+        <div class="hud-vitals">
+          <div class="hp-badge" id="hpBadge" aria-label="生命值">HP 3</div>
+          <div class="cards-meter" id="cardsMeter" aria-label="五牌必杀能量">
+            <div class="card-slot"><div class="card-fill"></div></div>
+            <div class="card-slot"><div class="card-fill"></div></div>
+            <div class="card-slot"><div class="card-fill"></div></div>
+            <div class="card-slot"><div class="card-fill"></div></div>
+            <div class="card-slot"><div class="card-fill"></div></div>
           </div>
         </div>
-
-        <!-- Center: Boss Medallion & Segmented HP Bar -->
-        <div class="boss-bar-wrap">
-          <img
-            id="hudAvatar"
-            class="boss-avatar"
-            src="assets/boss_avatar.webp"
-            alt="BOSS"
-            onerror="this.style.visibility='hidden'"
-          />
-          <div class="boss-meta">
-            <div class="boss-header">
-              <span class="boss-name" id="bossName">天降重力霸主</span>
-              <span class="phase-tag" id="phaseTag">PHASE 1</span>
-            </div>
-            <div class="hp-track">
-              <div class="hp-fill" id="bossHpFill" style="width: 100%"></div>
-              <div class="boss-phase-ticks" id="bossPhaseTicks" aria-hidden="true">
-                <span class="phase-tick tick-p3"></span>
-                <span class="phase-tick tick-p2"></span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Right: Fullscreen, Mute, Pause -->
-        <div class="hud-actions">
-          <button type="button" class="icon-btn" id="btnFullscreen" aria-label="全屏横屏" title="全屏横屏">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="15 3 21 3 21 9"></polyline>
-              <polyline points="9 21 3 21 3 15"></polyline>
-              <line x1="21" y1="3" x2="14" y2="10"></line>
-              <line x1="3" y1="21" x2="10" y2="14"></line>
-            </svg>
-          </button>
-          <button type="button" class="icon-btn" id="btnMute" aria-label="音效开关" title="音效开关">
-            <svg id="iconSoundOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-            </svg>
-            <svg id="iconSoundOff" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-              <line x1="23" y1="9" x2="17" y2="15"></line>
-              <line x1="17" y1="9" x2="23" y2="15"></line>
-            </svg>
-          </button>
-          <button type="button" class="icon-btn" id="btnPause" aria-label="暂停" title="暂停">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
-              <line x1="9" y1="5.5" x2="9" y2="18.5"></line>
-              <line x1="15" y1="5.5" x2="15" y2="18.5"></line>
-            </svg>
-          </button>
+        <div class="stats-row">
+          <span>存活 <strong id="timeVal">0.0</strong>s</span>
+          <span class="stat-parry">招架 <strong id="parryVal">0</strong></span>
         </div>
       </div>
+
+      <!-- Center (Landscape) / Row 2 Full-Width (Portrait): Boss Medallion & Segmented HP Bar -->
+      <div class="boss-bar-wrap">
+        <img
+          id="hudAvatar"
+          class="boss-avatar"
+          src="assets/boss_avatar.webp"
+          alt="BOSS"
+          onerror="this.style.visibility='hidden'"
+        />
+        <div class="boss-meta">
+          <div class="boss-header">
+            <span class="boss-name" id="bossName">天降重力霸主</span>
+            <span class="phase-tag" id="phaseTag">PHASE 1</span>
+          </div>
+          <div class="hp-track">
+            <div class="hp-fill" id="bossHpFill" style="width: 100%"></div>
+            <div class="boss-phase-ticks" id="bossPhaseTicks" aria-hidden="true">
+              <span class="phase-tick tick-p3"></span>
+              <span class="phase-tick tick-p2"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Smart Aim Toggle + Fullscreen + Mute + Pause -->
+      <div class="hud-actions">
+        <button type="button" class="hud-pill-btn active" id="btnAuto" aria-label="瞄准模式切换" title="智能瞄准 / 方向瞄准">
+          <span class="auto-dot" aria-hidden="true"></span>
+          <span id="autoLabel">智能</span>
+        </button>
+        <button type="button" class="icon-btn" id="btnFullscreen" aria-label="全屏横屏" title="全屏横屏">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 3 21 3 21 9"></polyline>
+            <polyline points="9 21 3 21 3 15"></polyline>
+            <line x1="21" y1="3" x2="14" y2="10"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+        </button>
+        <button type="button" class="icon-btn" id="btnMute" aria-label="音效开关" title="音效开关">
+          <svg id="iconSoundOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg id="iconSoundOff" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+        <button type="button" class="icon-btn" id="btnPause" aria-label="暂停" title="暂停">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+            <line x1="9" y1="5.5" x2="9" y2="18.5"></line>
+            <line x1="15" y1="5.5" x2="15" y2="18.5"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Strict 16:9 Stage (100% unobstructed in Portrait) -->
+    <div class="stage" id="stage">
+      <canvas id="gameCanvas" width="1280" height="720"></canvas>
 
       <!-- Vintage Comic Skill Callout Pill -->
       <div class="skill-toast" id="skillToast">泰山压顶</div>
@@ -105,64 +98,35 @@
 
     <!-- Responsive Mobile Touch Controls -->
     <div class="touch-deck">
-      <!-- Left Thumb Continuous 4-Way Slide D-Pad -->
-      <div class="dpad-zone" id="dpadZone" aria-label="方向控制盘">
-        <button type="button" tabindex="-1" class="dpad-btn dpad-up" id="btnUp" aria-label="仰射">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="18 15 12 9 6 15"></polyline>
-          </svg>
-          <span class="ctrl-label">仰射</span>
-        </button>
-
-        <button type="button" tabindex="-1" class="dpad-btn dpad-left" id="btnLeft" aria-label="向左移动">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="15 18 9 12 15 6"></polyline>
-          </svg>
-          <span class="ctrl-label">左</span>
-        </button>
-
-        <div class="dpad-hub" aria-hidden="true"></div>
-
-        <button type="button" tabindex="-1" class="dpad-btn dpad-right" id="btnRight" aria-label="向右移动">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="9 18 15 12 9 6"></polyline>
-          </svg>
-          <span class="ctrl-label">右</span>
-        </button>
-
-        <button type="button" tabindex="-1" class="dpad-btn dpad-down" id="btnDown" aria-label="下蹲">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="6 9 12 15 18 9"></polyline>
-          </svg>
-          <span class="ctrl-label">蹲</span>
-        </button>
+      <!-- Portrait-only compact vintage tip strip -->
+      <div class="deck-tip" aria-hidden="true">
+        <span class="deck-tip-dot"></span>
+        <span>左摇杆移动与下蹲 · 空中再按跳触发粉色招架</span>
+        <span class="deck-tip-dot"></span>
       </div>
 
-      <!-- Right Thumb Action Cluster -->
-      <div class="action-zone" id="actionZone" aria-label="战斗动作区">
-        <div class="action-top-row">
-          <button type="button" tabindex="-1" class="ctrl-btn ctrl-auto active" id="btnAuto" aria-label="连射开关">
-            <span class="auto-dot" aria-hidden="true"></span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="7"></circle>
-              <line x1="12" y1="2" x2="12" y2="6"></line>
-              <line x1="12" y1="18" x2="12" y2="22"></line>
-              <line x1="2" y1="12" x2="6" y2="12"></line>
-              <line x1="18" y1="12" x2="22" y2="12"></line>
-            </svg>
-            <span class="ctrl-label">连射</span>
-          </button>
+      <div class="deck-controls">
+        <!-- Left Thumb: Ergonomic Cuphead Virtual Thumbstick -->
+        <div class="joystick-zone" id="joystickZone" aria-label="移动与瞄准摇杆">
+          <div class="joystick-base" id="joystickBase">
+            <span class="joy-tick joy-left">左</span>
+            <span class="joy-tick joy-right">右</span>
+            <span class="joy-tick joy-up">仰</span>
+            <span class="joy-tick joy-down">蹲</span>
+            <div class="joystick-knob" id="joystickKnob"></div>
+          </div>
+        </div>
 
+        <!-- Right Thumb: Clean 3-Button Arcade Ergonomic Arc -->
+        <div class="action-zone" id="actionZone" aria-label="战斗动作区">
           <button type="button" tabindex="-1" class="ctrl-btn ctrl-ex" id="btnEx" aria-label="EX 必杀">
             <span class="ex-card-badge" id="exCardCount">0</span>
             <svg viewBox="0 0 24 24" fill="currentColor">
               <polygon points="12 2 14.8 8.8 22 9.4 16.5 14 18.2 21.2 12 17.4 5.8 21.2 7.5 14 2 9.4 9.2 8.8 12 2"></polygon>
             </svg>
-            <span id="exLabel">EX 必杀</span>
+            <span id="exLabel">EX</span>
           </button>
-        </div>
 
-        <div class="action-main-row">
           <button type="button" tabindex="-1" class="ctrl-btn ctrl-dash" id="btnDash" aria-label="烟雾闪避">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <path d="M4 14h9"></path>
@@ -177,7 +141,7 @@
               <polyline points="17 14 12 8 7 14"></polyline>
               <line x1="12" y1="8" x2="12" y2="19"></line>
             </svg>
-            <span class="ctrl-label">跳 / 招架</span>
+            <span class="ctrl-label" id="jumpLabel">跳 / 招架</span>
           </button>
         </div>
       </div>
@@ -222,10 +186,10 @@
             </div>
 
             <div class="mechanic-tags">
-              <span class="mech-tag"><span class="mech-dot dot-cyan"></span>连射弹幕</span>
-              <span class="mech-tag"><span class="mech-dot dot-pink"></span>粉色招架</span>
-              <span class="mech-tag"><span class="mech-dot dot-smoke"></span>烟雾冲刺</span>
-              <span class="mech-tag"><span class="mech-dot dot-gold"></span>五牌必杀</span>
+              <span class="mech-tag"><span class="mech-dot dot-amber"></span>虚拟摇杆移动/下蹲</span>
+              <span class="mech-tag"><span class="mech-dot dot-cyan"></span>智能 8 向连射</span>
+              <span class="mech-tag"><span class="mech-dot dot-pink"></span>空中粉色招架</span>
+              <span class="mech-tag"><span class="mech-dot dot-gold"></span>烟雾闪 / 五牌必杀</span>
             </div>
 
             <button type="button" class="ink-btn ink-btn-primary start-cta" id="btnStart">
@@ -253,8 +217,8 @@
           </button>
 
           <div class="pause-grid-row">
-            <button type="button" class="ink-btn ink-btn-secondary" id="btnPauseMute">音效开关</button>
-            <button type="button" class="ink-btn ink-btn-secondary" id="btnPauseAuto">自动连射</button>
+            <button type="button" class="ink-btn ink-btn-secondary" id="btnPauseMute">音效：开</button>
+            <button type="button" class="ink-btn ink-btn-secondary" id="btnPauseAuto">智能瞄准：开</button>
           </div>
 
           <div class="pause-grid-row">

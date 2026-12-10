@@ -76,8 +76,9 @@
   var DASH_DURATION = 0.18;
   var DASH_SPEED = 940;
   var DASH_COOLDOWN = 0.62;
-  var PARRY_DURATION = 0.19;
-  var PARRY_RADIUS_BONUS = 36;
+  var PARRY_DURATION = 0.24;
+  var PARRY_RADIUS_BONUS = 44;
+  var PARRY_CUE_RADIUS = 215;
   var HITSTOP_PARRY = 0.085;
   var HITSTOP_EX = 0.055;
   var HITSTOP_HURT = 0.07;
@@ -134,6 +135,16 @@
     }
   }
 
+  function triggerHaptic(ms) {
+    if (global.navigator && typeof global.navigator.vibrate === 'function') {
+      try {
+        global.navigator.vibrate(ms);
+      } catch (e) {
+        // Ignore vibration API restrictions
+      }
+    }
+  }
+
   function clamp(v, lo, hi) {
     return v < lo ? lo : (v > hi ? hi : v);
   }
@@ -171,6 +182,18 @@
   var jumpPointers = new Set();
   var dashPointers = new Set();
   var exPointers = new Set();
+
+  // Virtual thumbstick state (single active pointer with floating origin)
+  var joy = {
+    pointerId: null,
+    originX: 0,
+    originY: 0,
+    shiftX: 0,
+    shiftY: 0,
+    maxR: 44,
+    rawDx: 0,
+    rawDy: 0
+  };
 
   // Local timers not required for rendering
   var toastTimer = 0;
@@ -312,6 +335,7 @@
     var diff = diffMap[resolvedId];
     var boss = createBossForDiff(diff);
     var prevAutoFire = state ? state.autoFire : true;
+    var prevSmartAim = state ? state.smartAim : true;
 
     return {
       gameState: initialMode || 'START',
@@ -323,6 +347,8 @@
       hitstop: 0,
       hitstopReason: '',
       autoFire: prevAutoFire,
+      smartAim: prevSmartAim,
+      parryCueActive: false,
       lastDamageCause: 'phase1',
       screenFlash: 0,
       screenFlashColor: '#ffffff',
@@ -660,6 +686,8 @@
     dashPointers.clear();
     exPointers.clear();
 
+    resetJoystick();
+
     var pressedIds = [
       dom.btnLeft, dom.btnRight, dom.btnDown, dom.btnUp,
       dom.btnJump, dom.btnDash, dom.btnEx
@@ -672,10 +700,125 @@
   }
 
   function syncDpadPressedVisuals() {
-    if (dom.btnLeft) dom.btnLeft.classList.toggle('pressed', isLeftHeld());
-    if (dom.btnRight) dom.btnRight.classList.toggle('pressed', isRightHeld());
-    if (dom.btnDown) dom.btnDown.classList.toggle('pressed', isDownHeld());
-    if (dom.btnUp) dom.btnUp.classList.toggle('pressed', isUpHeld());
+    var l = isLeftHeld();
+    var r = isRightHeld();
+    var d = isDownHeld();
+    var u = isUpHeld();
+    if (dom.btnLeft) dom.btnLeft.classList.toggle('pressed', l);
+    if (dom.btnRight) dom.btnRight.classList.toggle('pressed', r);
+    if (dom.btnDown) dom.btnDown.classList.toggle('pressed', d);
+    if (dom.btnUp) dom.btnUp.classList.toggle('pressed', u);
+    if (dom.joystickBase) {
+      dom.joystickBase.classList.toggle('dir-left', l);
+      dom.joystickBase.classList.toggle('dir-right', r);
+      dom.joystickBase.classList.toggle('dir-up', u);
+      dom.joystickBase.classList.toggle('dir-down', d);
+    }
+  }
+
+  function getJoystickMaxR() {
+    var isLandscape = (global.innerWidth || 0) > (global.innerHeight || 0);
+    var fallbackR = isLandscape ? 38 : 44;
+    if (dom.joystickBase && typeof dom.joystickBase.getBoundingClientRect === 'function') {
+      var rect = dom.joystickBase.getBoundingClientRect();
+      if (rect && rect.width > 20) {
+        return clamp(rect.width * 0.36, 30, fallbackR);
+      }
+    }
+    return fallbackR;
+  }
+
+  // Smart platformer angle sectors: eliminates accidental ducking while running!
+  function computeJoystickDirs(dx, dy, maxR, isAirborne) {
+    var rMax = Math.max(16, maxR || 42);
+    var dist = hypot(dx, dy);
+    var clampedDist = Math.min(dist, rMax);
+    var kx = dist > 0.001 ? (dx / dist) * clampedDist : 0;
+    var ky = dist > 0.001 ? (dy / dist) * clampedDist : 0;
+
+    if (dist < rMax * 0.18) {
+      return { left: false, right: false, up: false, down: false, kx: kx, ky: ky };
+    }
+
+    var angle = Math.atan2(dy, dx); // 0 right, PI left, -PI/2 up, +PI/2 down
+    var left = false;
+    var right = false;
+    var up = false;
+    var down = false;
+
+    if (dy > 0 && angle > 0.84 && angle < Math.PI - 0.84) {
+      // Lower cone (+/-42 deg around straight down): require deliberate push > 42% radius to duck
+      if (dist > rMax * 0.42) {
+        down = true;
+        if (isAirborne && Math.abs(dx) > rMax * 0.25) {
+          if (dx < 0) left = true;
+          else right = true;
+        }
+      } else if (Math.abs(dx) > rMax * 0.18) {
+        if (dx < 0) left = true;
+        else right = true;
+      }
+    } else if (angle >= -1.92 && angle <= -1.22) {
+      // Straight UP (+/-20 deg around -PI/2)
+      up = true;
+    } else if (angle > -1.22 && angle <= -0.48) {
+      // Diagonal UP-RIGHT
+      up = true;
+      right = true;
+    } else if (angle >= -2.66 && angle < -1.92) {
+      // Diagonal UP-LEFT
+      up = true;
+      left = true;
+    } else if (angle > -0.48 && angle <= 0.84) {
+      // Pure Horizontal RIGHT (generous downward tolerance prevents accidental ducking)
+      right = true;
+    } else {
+      // Pure Horizontal LEFT
+      left = true;
+    }
+
+    return { left: left, right: right, up: up, down: down, kx: kx, ky: ky };
+  }
+
+  function applyJoystickRaw(dx, dy) {
+    joy.rawDx = dx;
+    joy.rawDy = dy;
+    var airborne = !!(state && state.player && !state.player.onGround);
+    var res = computeJoystickDirs(dx, dy, joy.maxR, airborne);
+
+    touch.left = res.left;
+    touch.right = res.right;
+    touch.up = res.up;
+    touch.down = res.down;
+
+    if (dom.joystickKnob) {
+      dom.joystickKnob.style.transform =
+        'translate3d(' + res.kx.toFixed(1) + 'px, ' + res.ky.toFixed(1) + 'px, 0)';
+    }
+    syncDpadPressedVisuals();
+  }
+
+  function resetJoystick() {
+    joy.pointerId = null;
+    joy.shiftX = 0;
+    joy.shiftY = 0;
+    joy.rawDx = 0;
+    joy.rawDy = 0;
+
+    touch.left = false;
+    touch.right = false;
+    touch.up = false;
+    touch.down = false;
+
+    if (dom.joystickZone) dom.joystickZone.classList.remove('active');
+    if (dom.joystickBase) {
+      dom.joystickBase.classList.remove('active', 'dir-left', 'dir-right', 'dir-up', 'dir-down');
+      dom.joystickBase.style.transform = '';
+    }
+    if (dom.joystickKnob) {
+      dom.joystickKnob.style.transform = 'translate3d(0px, 0px, 0)';
+    }
+    syncDpadPressedVisuals();
   }
 
   function recomputeTouchDpad() {
@@ -1312,6 +1455,7 @@
     p.vy = Math.min(p.vy, -320);
 
     playSfx('playerHit');
+    triggerHaptic(30);
     addShake(11, 0.28);
     state.hitstop = HITSTOP_HURT;
     state.hitstopReason = 'hurt';
@@ -1383,6 +1527,7 @@
       spawnParticles(superOrigin.x, superOrigin.y, '#38bdf8', 22, 340, 0.2);
       spawnFloatText(p.x, p.y - 108, 'SUPER ART!', '#f5b82e', 1.25);
       playSfx('superBeam');
+      triggerHaptic(22);
       return;
     }
 
@@ -1435,6 +1580,7 @@
       spawnSmoke(bx, by, 5);
       spawnFloatText(p.x, p.y - 104, 'EX BLAST!', '#38bdf8', 1.05);
       playSfx('exShot');
+      triggerHaptic(22);
     }
   }
 
@@ -1524,13 +1670,72 @@
     spawnParticles(hitX, hitY, '#ffd6ea', 8, 220, 0.25);
     spawnFloatText(px, p.y - 104, 'PARRY!', '#ff5ea8', 1.15);
     playSfx('parry');
+    triggerHaptic(16);
     return true;
+  }
+
+  // Real-time mobile pink parry cue detector
+  function hasNearbyParryTarget() {
+    if (!state || state.gameState !== 'PLAYING') return false;
+    var p = state.player;
+    if (!p || p.dashTime > 0 || p.superTimer > 0) return false;
+    if (!p.onGround && p.parryUsed && p.parryTimer <= 0) return false;
+
+    var px = p.x;
+    var py = p.y - 44;
+    var i;
+
+    for (i = 0; i < state.parryObjects.length; i++) {
+      var obj = state.parryObjects[i];
+      if (!obj || !obj.parryable || obj.parried) continue;
+      if (hypot(px - obj.x, py - obj.y) <= PARRY_CUE_RADIUS) return true;
+    }
+
+    for (i = 0; i < state.projectiles.length; i++) {
+      var pr = state.projectiles[i];
+      if (!pr || !pr.parryable || pr.parried || (pr.warnTime || 0) > 0) continue;
+      if (hypot(px - pr.x, py - pr.y) <= PARRY_CUE_RADIUS) return true;
+    }
+
+    for (i = 0; i < state.shockwaves.length; i++) {
+      var sw = state.shockwaves[i];
+      if (!sw || !sw.parryable || sw.parried) continue;
+      var swCy = sw.y - (sw.h || 46) * 0.5;
+      if (hypot(px - sw.x, py - swCy) <= PARRY_CUE_RADIUS) return true;
+    }
+
+    return false;
+  }
+
+  // Compute closest authentic Cuphead 8-way direction toward BOSS hurtbox
+  function computeSmartAimVector(p, bossBox) {
+    var dx = bossBox.cx - p.x;
+    var dy = bossBox.cy - (p.y - 46);
+    var dirToBoss = dx >= 0 ? 1 : -1;
+
+    if (dy < -36 && Math.abs(dx) < Math.abs(dy) * 0.42) {
+      return { aimX: 0, aimY: -1, facing: dirToBoss };
+    }
+    if (dy < -24 && Math.abs(dy) >= Math.abs(dx) * 0.36) {
+      return { aimX: dirToBoss * Math.SQRT1_2, aimY: -Math.SQRT1_2, facing: dirToBoss };
+    }
+    if (!p.onGround && dy > 44 && Math.abs(dx) < dy * 0.42) {
+      return { aimX: 0, aimY: 1, facing: dirToBoss };
+    }
+    if (!p.onGround && dy > 32 && dy >= Math.abs(dx) * 0.36) {
+      return { aimX: dirToBoss * Math.SQRT1_2, aimY: Math.SQRT1_2, facing: dirToBoss };
+    }
+    return { aimX: dirToBoss, aimY: 0, facing: dirToBoss };
   }
 
   // Player Physics, Controls & Shooting Update
   function updatePlayer(dt) {
     var C = getConst();
     var p = state.player;
+    // Re-evaluate live virtual thumbstick sectors when airborne/ground state changes
+    if (joy.pointerId !== null) {
+      applyJoystickRaw(joy.rawDx, joy.rawDy);
+    }
     var left = isLeftHeld();
     var right = isRightHeld();
     var up = isUpHeld();
@@ -1723,8 +1928,20 @@
       p.runDustTimer = 0.04;
     }
 
-    // 8-Way Cuphead Aim Vector
+    // 8-Way Cuphead Aim Vector (Smart 8-Way Boss Lock vs Classic Directional)
+    var useSmart = !!(
+      state.smartAim &&
+      state.gameState === 'PLAYING' &&
+      state.boss &&
+      state.boss.hp > 0
+    );
+
     if (p.ducking) {
+      if (useSmart) {
+        var duckBoss = getBossHurtboxSafe();
+        var duckDir = duckBoss.cx >= p.x ? 1 : -1;
+        p.facing = duckDir;
+      }
       p.aimX = p.facing;
       p.aimY = 0;
     } else if (up && moveX !== 0) {
@@ -1733,6 +1950,12 @@
     } else if (up) {
       p.aimX = 0;
       p.aimY = -1;
+    } else if (useSmart) {
+      var smartTarget = getBossHurtboxSafe();
+      var smartVec = computeSmartAimVector(p, smartTarget);
+      p.aimX = smartVec.aimX;
+      p.aimY = smartVec.aimY;
+      p.facing = smartVec.facing;
     } else if (!p.onGround && down && moveX !== 0) {
       p.aimX = moveX * Math.SQRT1_2;
       p.aimY = Math.SQRT1_2;
@@ -2365,7 +2588,7 @@
       dom.exCardCount.textContent = String(cardsFull);
     }
     if (dom.exLabel) {
-      dom.exLabel.textContent = (cardsFull >= 5) ? '超级必杀' : 'EX 必杀';
+      dom.exLabel.textContent = (cardsFull >= 5) ? 'SUPER' : 'EX';
     }
     if (dom.btnEx) {
       dom.btnEx.classList.toggle('ex-ready', cardsFull >= 1 && cardsFull < 5);
@@ -2379,9 +2602,14 @@
       dom.btnDash.classList.toggle('cooling', p.dashCd > 0);
     }
 
-    // Jump / Parry pink flash indicator
+    // Jump / Parry pink flash + live proximity Parry Cue indicator
+    state.parryCueActive = hasNearbyParryTarget();
     if (dom.btnJump) {
       dom.btnJump.classList.toggle('parry-flash', p.parryFlash > 0 || p.parryTimer > 0);
+      dom.btnJump.classList.toggle('parry-cue', state.parryCueActive);
+    }
+    if (dom.jumpLabel) {
+      dom.jumpLabel.textContent = state.parryCueActive ? '招架!' : '跳 / 招架';
     }
 
     // Stats & Boss Bar
@@ -2420,14 +2648,17 @@
       dom.btnPauseMute.classList.toggle('active', !mutedFlag);
     }
 
-    var autoOn = state ? !!state.autoFire : true;
+    var smartOn = state ? !!state.smartAim : true;
     if (dom.btnAuto) {
-      dom.btnAuto.classList.toggle('active', autoOn);
-      dom.btnAuto.setAttribute('aria-pressed', String(autoOn));
+      dom.btnAuto.classList.toggle('active', smartOn);
+      dom.btnAuto.setAttribute('aria-pressed', String(smartOn));
+    }
+    if (dom.autoLabel) {
+      dom.autoLabel.textContent = smartOn ? '智能' : '方向';
     }
     if (dom.btnPauseAuto) {
-      dom.btnPauseAuto.textContent = autoOn ? '自动连射：开' : '自动连射：关';
-      dom.btnPauseAuto.classList.toggle('active', autoOn);
+      dom.btnPauseAuto.textContent = smartOn ? '智能瞄准：开' : '智能瞄准：关';
+      dom.btnPauseAuto.classList.toggle('active', smartOn);
     }
   }
 
@@ -2445,11 +2676,16 @@
     syncAudioAndAutoButtons();
   }
 
-  function toggleAutoFire() {
+  function toggleSmartAim() {
     if (!state) return;
-    state.autoFire = !state.autoFire;
+    state.smartAim = !state.smartAim;
+    state.autoFire = true;
     playSfx('click');
     syncAudioAndAutoButtons();
+  }
+
+  function toggleAutoFire() {
+    toggleSmartAim();
   }
 
   function toggleFullscreen() {
@@ -2661,7 +2897,55 @@
   }
 
   function bindTouchControls() {
-    // Continuous multi-touch sliding D-pad
+    // Silky-smooth floating-origin virtual thumbstick (#joystickZone)
+    if (dom.joystickZone) {
+      dom.joystickZone.addEventListener('pointerdown', function (e) {
+        if (joy.pointerId !== null) return;
+        e.preventDefault();
+        try { dom.joystickZone.setPointerCapture(e.pointerId); } catch (err) {}
+
+        joy.pointerId = e.pointerId;
+        joy.maxR = getJoystickMaxR();
+
+        var isLandscape = (global.innerWidth || 0) > (global.innerHeight || 0);
+        var shiftLimit = isLandscape ? 22 : 12;
+        var refEl = dom.joystickBase || dom.joystickZone;
+        var rect = refEl.getBoundingClientRect();
+        var restCx = rect.left + rect.width * 0.5 - joy.shiftX;
+        var restCy = rect.top + rect.height * 0.5 - joy.shiftY;
+
+        joy.shiftX = clamp(e.clientX - restCx, -shiftLimit, shiftLimit);
+        joy.shiftY = clamp(e.clientY - restCy, -shiftLimit, shiftLimit);
+        joy.originX = restCx + joy.shiftX;
+        joy.originY = restCy + joy.shiftY;
+
+        dom.joystickZone.classList.add('active');
+        if (dom.joystickBase) {
+          dom.joystickBase.classList.add('active');
+          dom.joystickBase.style.transform =
+            'translate3d(' + joy.shiftX.toFixed(1) + 'px, ' + joy.shiftY.toFixed(1) + 'px, 0)';
+        }
+
+        applyJoystickRaw(e.clientX - joy.originX, e.clientY - joy.originY);
+      });
+
+      dom.joystickZone.addEventListener('pointermove', function (e) {
+        if (e.pointerId !== joy.pointerId) return;
+        e.preventDefault();
+        applyJoystickRaw(e.clientX - joy.originX, e.clientY - joy.originY);
+      });
+
+      function releaseJoy(e) {
+        if (e.pointerId !== joy.pointerId) return;
+        resetJoystick();
+      }
+
+      dom.joystickZone.addEventListener('pointerup', releaseJoy);
+      dom.joystickZone.addEventListener('pointercancel', releaseJoy);
+      dom.joystickZone.addEventListener('lostpointercapture', releaseJoy);
+    }
+
+    // Legacy fallback: Continuous multi-touch sliding D-pad (if #dpadZone present)
     if (dom.dpadZone) {
       dom.dpadZone.addEventListener('pointerdown', function (e) {
         e.preventDefault();
@@ -2706,7 +2990,7 @@
     bindPointerButton(dom.btnEx, exPointers, onExPress, null);
 
     // Prevent unwanted context menus on mobile long-press
-    var touchZones = [dom.dpadZone, dom.btnJump, dom.btnDash, dom.btnEx, dom.btnAuto];
+    var touchZones = [dom.joystickZone, dom.dpadZone, dom.btnJump, dom.btnDash, dom.btnEx, dom.btnAuto];
     for (var i = 0; i < touchZones.length; i++) {
       if (touchZones[i]) {
         touchZones[i].addEventListener('contextmenu', function (e) {
@@ -2870,8 +3154,10 @@
       'gameCanvas', 'hpBadge', 'cardsMeter', 'timeVal', 'parryVal',
       'phaseTag', 'bossHpFill', 'skillToast',
       'btnFullscreen', 'btnMute', 'iconSoundOn', 'iconSoundOff', 'btnPause',
+      'joystickZone', 'joystickBase', 'joystickKnob',
       'dpadZone', 'btnLeft', 'btnRight', 'btnDown', 'btnUp',
-      'btnJump', 'btnDash', 'btnEx', 'exLabel', 'exCardCount', 'btnAuto',
+      'btnJump', 'jumpLabel', 'btnDash', 'btnEx', 'exLabel', 'exCardCount',
+      'btnAuto', 'autoLabel',
       'startOverlay', 'btnDiffSimple', 'btnDiffRegular', 'bestRecordLine', 'btnStart',
       'pauseOverlay', 'btnResume', 'btnPauseRestart', 'btnPauseMute', 'btnPauseAuto', 'btnPauseTitle',
       'deathOverlay', 'deathQuote', 'deathSub', 'progressFill', 'progressPlayer', 'progressPct',
@@ -2943,6 +3229,8 @@
     setDifficulty: setDifficulty,
     toggleMute: toggleMute,
     toggleAutoFire: toggleAutoFire,
+    toggleSmartAim: toggleSmartAim,
+    computeJoystickDirs: computeJoystickDirs,
     triggerExOrSuper: triggerExOrSuper,
     computeGrade: computeGrade,
     getState: SGB.getState
