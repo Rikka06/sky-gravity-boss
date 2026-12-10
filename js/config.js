@@ -41,6 +41,24 @@
     stun: { frames: [11, 12], fps: 5, loop: true }
   };
 
+  // Pixel-exact 13-frame normalization metrics measured from assets/boss_sheet.webp (320x320 tiles, alpha > 20).
+  // Stun frames (11, 12) isolate the main sitting body excluding detached overhead stars/halo.
+  SGB.BOSS_FRAME_METRICS = [
+    { anchorX: 0.4953, footY: 0.9688, bodyTopY: 0.0781, centerY: 0.5234, scale: 1.00, wNorm: 0.8313, hNorm: 0.8938 }, // 0: idle_1
+    { anchorX: 0.4953, footY: 0.9688, bodyTopY: 0.0781, centerY: 0.5234, scale: 1.00, wNorm: 0.8344, hNorm: 0.8938 }, // 1: idle_2
+    { anchorX: 0.4953, footY: 0.9688, bodyTopY: 0.0781, centerY: 0.5234, scale: 1.00, wNorm: 0.8406, hNorm: 0.8938 }, // 2: idle_3
+    { anchorX: 0.4891, footY: 0.9469, bodyTopY: 0.1219, centerY: 0.5344, scale: 1.03, wNorm: 0.7625, hNorm: 0.8281 }, // 3: charge_1
+    { anchorX: 0.4891, footY: 0.9469, bodyTopY: 0.1219, centerY: 0.5344, scale: 1.03, wNorm: 0.7625, hNorm: 0.8281 }, // 4: charge_2
+    { anchorX: 0.4969, footY: 0.9406, bodyTopY: 0.1031, centerY: 0.5219, scale: 1.09, wNorm: 0.7906, hNorm: 0.8406 }, // 5: air_drop_1
+    { anchorX: 0.4953, footY: 0.9406, bodyTopY: 0.1156, centerY: 0.5281, scale: 1.10, wNorm: 0.8094, hNorm: 0.8281 }, // 6: air_drop_2
+    { anchorX: 0.4984, footY: 0.9281, bodyTopY: 0.1031, centerY: 0.5156, scale: 1.10, wNorm: 0.8063, hNorm: 0.8281 }, // 7: air_drop_3
+    { anchorX: 0.4953, footY: 0.9375, bodyTopY: 0.1594, centerY: 0.5484, scale: 1.06, wNorm: 0.8594, hNorm: 0.7813 }, // 8: smash_1
+    { anchorX: 0.4984, footY: 0.9344, bodyTopY: 0.2656, centerY: 0.6000, scale: 1.08, wNorm: 0.8781, hNorm: 0.6719 }, // 9: smash_2
+    { anchorX: 0.4938, footY: 0.9031, bodyTopY: 0.0969, centerY: 0.5000, scale: 1.11, wNorm: 0.7156, hNorm: 0.8094 }, // 10: roll_ball
+    { anchorX: 0.4844, footY: 0.9344, bodyTopY: 0.1625, centerY: 0.5484, scale: 1.18, wNorm: 0.8063, hNorm: 0.7750 }, // 11: stun_1
+    { anchorX: 0.4844, footY: 0.9344, bodyTopY: 0.1625, centerY: 0.5484, scale: 1.18, wNorm: 0.8063, hNorm: 0.7750 }  // 12: stun_2
+  ];
+
   SGB.DIFFICULTY = {
     simple: {
       id: 'simple',
@@ -69,7 +87,11 @@
     slam: '“泰山压顶滋味如何？粉色冲击波可是用来起跳招架的！”',
     roll: '“全速滚压从不踩刹车，空中轻拍粉色星星才能华丽越过！”',
     laser: '“眼镜死光专治发呆！高光束记得下蹲，低光束快起跳！”',
-    barrage: '“漫天空投暗藏玄机，盯紧安全缺口，顺手拍碎粉色球攒牌！”'
+    barrage: '“漫天空投暗藏玄机，盯紧安全缺口，顺手拍碎粉色球攒牌！”',
+    vortex: '“连引力漩涡都挣不脱？星爆里的粉色星星拍一下就能翻盘！”',
+    bounce: '“弹球连环大跳可不讲道理！盯紧落点弧线，趁弹起时从底下钻过！”',
+    geyser: '“地缝冒泡就快闪开！裂地喷泉冲天的时候可没有落脚处！”',
+    finale: '“三阶段引力过载就是压轴大戏——稳住节奏，连拍粉色星就能通关！”'
   };
 
   SGB.STORAGE_KEY = 'sgb_cuphead_best_v1';

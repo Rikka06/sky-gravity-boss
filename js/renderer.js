@@ -49,6 +49,29 @@
     return SGB.BOSS_ANIMS || DEFAULT_ANIMS;
   }
 
+  var DEFAULT_FRAME_METRIC = {
+    anchorX: 0.5,
+    footY: 1.0,
+    bodyTopY: 0.08,
+    centerY: 0.52,
+    scale: 1.0,
+    wNorm: 0.65,
+    hNorm: 0.86
+  };
+
+  function getBossMetric(col) {
+    var list = SGB.BOSS_FRAME_METRICS;
+    if (list && list[col]) {
+      return list[col];
+    }
+    return DEFAULT_FRAME_METRIC;
+  }
+
+  var COMIC_SFX_WORDS = {
+    'WHAM!': 1, 'BOING!': 1, 'CRASH!': 1, 'ZAP!': 1, 'BOOM!': 1,
+    'KABOOM!': 1, 'BAM!': 1, 'PARRY!': 1, 'POW!': 1, 'SMASH!': 1
+  };
+
   // Renderer internal state
   var mainCanvas = null;
   var mainCtx = null;
@@ -1047,27 +1070,33 @@
   }
 
   // =========================================================================
-  // 2. BOSS 13-FRAME PIXEL-FAITHFUL SPRITE + CARTOON TELEGRAPHS & HIT-FLASH
+  // 2. BOSS 13-FRAME PIXEL-FAITHFUL SPRITE + NORMALIZATION, AURAS & TELEGRAPHS
   // =========================================================================
-  function drawBossFrame(ctx, col, x, y, size, scaleX, scaleY, angle, alpha, whiteFlashAlpha) {
+  function drawBossFrame(ctx, col, x, y, size, scaleX, scaleY, angle, alpha, whiteFlashAlpha, opts) {
     var C = getConst();
     var F = C.FRAME_SIZE;
     var sx = scaleX !== undefined ? scaleX : 1;
     var sy = scaleY !== undefined ? scaleY : 1;
     var ang = angle || 0;
     var a = alpha !== undefined ? alpha : 1;
+    var o = opts || {};
+    var useMetrics = o.useMetrics !== false;
+    var flipX = (o.flipX === -1) ? -1 : 1;
+    var m = useMetrics ? getBossMetric(col) : DEFAULT_FRAME_METRIC;
+    var visScale = useMetrics ? ((typeof o.visScale === 'number' && o.visScale > 0) ? o.visScale : (m.scale || 1)) : 1;
+    var drawSize = size * visScale;
 
     ctx.save();
     ctx.globalAlpha = a;
 
     if (!sheetReady) {
       // Clean placeholder while sprite sheet is loading
-      ctx.translate(x, y - size * 0.45);
+      ctx.translate(x, y - drawSize * 0.45);
       ctx.rotate(ang);
-      ctx.scale(sx, sy);
+      ctx.scale(sx * flipX, sy);
       ctx.fillStyle = '#291c18';
       ctx.beginPath();
-      ctx.arc(0, 0, size * 0.38, 0, Math.PI * 2);
+      ctx.arc(0, 0, drawSize * 0.38, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#f5b82e';
       ctx.lineWidth = 4;
@@ -1098,27 +1127,400 @@
     }
 
     if (ang !== 0) {
-      ctx.translate(x, y - size * 0.48);
-      ctx.rotate(ang);
-      ctx.scale(sx, sy);
-      ctx.drawImage(drawSource, srcX, srcY, srcW, srcH, -size * 0.5, -size * 0.5, size, size);
+      if (useMetrics) {
+        // Rotate cleanly around exact sphere center (anchorX, centerY) with bottom flush on y (GROUND_Y)
+        var footFromCenter = Math.max(0.18, (m.footY - m.centerY)) * drawSize * Math.abs(sy);
+        ctx.translate(x, y - footFromCenter);
+        ctx.rotate(ang);
+        ctx.scale(sx, sy);
+        ctx.drawImage(drawSource, srcX, srcY, srcW, srcH, -m.anchorX * drawSize, -m.centerY * drawSize, drawSize, drawSize);
+      } else {
+        ctx.translate(x, y - drawSize * 0.5);
+        ctx.rotate(ang);
+        ctx.scale(sx, sy);
+        ctx.drawImage(drawSource, srcX, srcY, srcW, srcH, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+      }
     } else {
+      // Anchor horizontal center on anchorX and feet flush on footY so feet stay glued to GROUND_Y
       ctx.translate(x, y);
-      ctx.scale(sx, sy);
-      ctx.drawImage(drawSource, srcX, srcY, srcW, srcH, -size * 0.5, -size, size, size);
+      ctx.scale(sx * flipX, sy);
+      ctx.drawImage(drawSource, srcX, srcY, srcW, srcH, -m.anchorX * drawSize, -m.footY * drawSize, drawSize, drawSize);
     }
     ctx.restore();
   }
 
-  function drawBossTelegraphs(ctx, boss, t) {
+  // Stage Floor & Wall Decals ('crack', 'scorch', 'wall_dent')
+  function drawFloorDecals(ctx, state, t) {
+    var list = state && state.floorDecals;
+    if (!list || list.length === 0) return;
+
+    var C = getConst();
+    var pal = getPalette();
+    var GY = C.GROUND_Y;
+
+    for (var i = 0; i < list.length; i++) {
+      var d = list[i];
+      if (!d) continue;
+      var kind = d.type || d.kind || 'crack';
+      var maxL = d.maxLife || 3.0;
+      var life = (d.life !== undefined) ? d.life : maxL;
+      var ratio = clamp(life / maxL, 0, 1);
+      var fade = clamp(ratio * 2.4, 0, 1);
+      var sc = d.scale || 1;
+      var dx = d.x || 640;
+      var dy = (typeof d.y === 'number') ? d.y : GY;
+
+      ctx.save();
+      ctx.globalAlpha = fade;
+
+      if (kind === 'crack') {
+        // Bold inked cartoon wood-fissure cracks radiating along stage floor + tiny splinters
+        var crackSc = d.w ? clamp(d.w / 145, 0.72, 1.45) : sc;
+        ctx.translate(dx, dy + 2);
+        ctx.scale(crackSc, crackSc);
+
+        // Dark floor impact pit shadow
+        ctx.fillStyle = 'rgba(20, 13, 10, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(0, 1, 68, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Warm tan wood-splinter highlight rim behind fissures
+        var branches = [
+          [[-6, 0], [-28, -5], [-52, 2], [-78, -2]],
+          [[6, 0], [32, -4], [58, 3], [82, -1]],
+          [[-4, 2], [-22, 9], [-44, 15]],
+          [[4, 2], [24, 10], [48, 14]],
+          [[0, 0], [-8, -10], [-18, -15]],
+          [[2, 0], [16, -9], [30, -14]]
+        ];
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (var b = 0; b < branches.length; b++) {
+          var pts = branches[b];
+          ctx.strokeStyle = 'rgba(216, 186, 147, 0.55)';
+          ctx.lineWidth = b < 2 ? 6.5 : 4.5;
+          ctx.beginPath();
+          for (var p = 0; p < pts.length; p++) {
+            if (p === 0) ctx.moveTo(pts[p][0], pts[p][1] + 1.5);
+            else ctx.lineTo(pts[p][0], pts[p][1] + 1.5);
+          }
+          ctx.stroke();
+
+          ctx.strokeStyle = pal.ink;
+          ctx.lineWidth = b < 2 ? 4.2 : 2.8;
+          ctx.beginPath();
+          for (var p2 = 0; p2 < pts.length; p2++) {
+            if (p2 === 0) ctx.moveTo(pts[p2][0], pts[p2][1]);
+            else ctx.lineTo(pts[p2][0], pts[p2][1]);
+          }
+          ctx.stroke();
+        }
+
+        // Tiny tilted wooden splinters
+        ctx.fillStyle = '#c89b6e';
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 1.8;
+        var splinters = [[-42, -3, -0.4], [38, -2, 0.35], [-16, 7, 0.2], [22, 8, -0.3]];
+        for (var sp = 0; sp < splinters.length; sp++) {
+          ctx.save();
+          ctx.translate(splinters[sp][0], splinters[sp][1]);
+          ctx.rotate(splinters[sp][2]);
+          ctx.beginPath();
+          ctx.moveTo(-7, 0);
+          ctx.lineTo(0, -3.5);
+          ctx.lineTo(7, 1);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+      } else if (kind === 'scorch') {
+        // Glowing molten amber-red laser scorch groove + rising smoke wisps
+        var rW = (d.radius || (d.w ? d.w * 0.5 : 34)) * sc;
+        var glow = 0.72 + Math.sin(t * 14 + i) * 0.28;
+
+        ctx.fillStyle = 'rgba(20, 13, 10, 0.62)';
+        ctx.beginPath();
+        ctx.ellipse(dx, dy + 1, rW * 1.18, 9 * sc, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(220, 38, 38, ' + (0.72 * glow) + ')';
+        ctx.beginPath();
+        ctx.ellipse(dx, dy + 1, rW * 0.85, 6.5 * sc, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(254, 240, 138, ' + (0.85 * glow * ratio) + ')';
+        ctx.beginPath();
+        ctx.ellipse(dx, dy + 1, rW * 0.45, 3.2 * sc, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Rising cartoon smoke wisps
+        for (var w = 0; w < 2; w++) {
+          var wp = (t * 1.6 + i * 0.37 + w * 0.5) % 1;
+          var wx = dx + (w === 0 ? -8 : 8) + Math.sin(wp * Math.PI * 2 + i) * 8;
+          var wy = dy - 6 - wp * 42;
+          var wr = (4 + wp * 9) * sc;
+          ctx.globalAlpha = fade * (1 - wp) * 0.45;
+          ctx.fillStyle = '#d6d3d1';
+          ctx.strokeStyle = pal.ink;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(wx, wy, wr, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else if (kind === 'wall_dent') {
+        // Expanding concentric cartoon impact ripple rings & fracture lines on left/right wall
+        var isLeft = (d.side === 'left' || d.side === -1) || (d.dir < 0) || (dx < C.CANVAS_W * 0.5);
+        var wallX = isLeft ? 48 : (C.CANVAS_W - 48);
+        var wallY = (typeof d.y === 'number' && d.y < GY - 10) ? d.y : (GY - 105);
+        var age = 1 - ratio;
+        var inward = isLeft ? 1 : -1;
+
+        ctx.translate(wallX, wallY);
+        // Expanding concentric comic ripple arcs
+        for (var ri = 0; ri < 3; ri++) {
+          var rad = (24 + ri * 20 + age * 42) * sc;
+          ctx.strokeStyle = (ri === 0) ? pal.ink : (ri === 1 ? pal.gold : pal.crimson);
+          ctx.lineWidth = (ri === 0) ? 5 : 3;
+          ctx.beginPath();
+          if (isLeft) ctx.arc(0, 0, rad, -Math.PI * 0.46, Math.PI * 0.46);
+          else ctx.arc(0, 0, rad, Math.PI * 0.54, Math.PI * 1.46);
+          ctx.stroke();
+        }
+        // Starburst impact crack lines
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        for (var rj = -2; rj <= 2; rj++) {
+          var ra = (isLeft ? 0 : Math.PI) + rj * 0.34;
+          ctx.beginPath();
+          ctx.moveTo(inward * 4, rj * 6);
+          ctx.lineTo(Math.cos(ra) * 44 * sc, Math.sin(ra) * 44 * sc);
+          ctx.stroke();
+        }
+      }
+
+      ctx.restore();
+    }
+  }
+
+  // Behind-BOSS Phase Auras (drawn strictly BEHIND BOSS sprite, never tinting/obscuring BOSS!)
+  function drawBossPhaseAura(ctx, boss, drawSize, m, t) {
+    var C = getConst();
+    var pal = getPalette();
+    var GY = C.GROUND_Y;
+    var phase = boss.phase || 1;
+    var bodyH = Math.max(0.45, m.footY - m.bodyTopY) * drawSize;
+    var cx = boss.x;
+    var cy = boss.y - bodyH * 0.52;
+    var auraR = drawSize * 0.62;
+
+    ctx.save();
+    // Phase 1/2/3: Warm golden theater rim spotlight tracking boss.x
+    var spotGrad = ctx.createRadialGradient(cx, cy, auraR * 0.16, cx, cy, auraR * 1.15);
+    if (phase >= 3) {
+      spotGrad.addColorStop(0, 'rgba(168, 85, 247, 0.24)');
+      spotGrad.addColorStop(0.55, 'rgba(245, 184, 46, 0.14)');
+      spotGrad.addColorStop(1, 'rgba(245, 184, 46, 0)');
+    } else if (phase === 2) {
+      spotGrad.addColorStop(0, 'rgba(245, 158, 11, 0.22)');
+      spotGrad.addColorStop(0.6, 'rgba(220, 38, 38, 0.10)');
+      spotGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+    } else {
+      spotGrad.addColorStop(0, 'rgba(253, 224, 138, 0.20)');
+      spotGrad.addColorStop(0.6, 'rgba(246, 234, 212, 0.08)');
+      spotGrad.addColorStop(1, 'rgba(246, 234, 212, 0)');
+    }
+    ctx.fillStyle = spotGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, auraR * 1.15, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft theater floor spotlight pool on GROUND_Y under BOSS
+    var floorVis = clamp(boss.y / GY, 0.2, 1);
+    ctx.fillStyle = phase >= 3
+      ? 'rgba(192, 132, 252, ' + (0.14 * floorVis) + ')'
+      : 'rgba(253, 224, 138, ' + (0.14 * floorVis) + ')';
+    ctx.beginPath();
+    ctx.ellipse(cx, GY + 2, 132 * floorVis, 22 * floorVis, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Phase 2+: Rising inked vintage cartoon steam puffs & amber fury sparks escaping behind shoulders
+    if (phase >= 2 && boss.y > -40) {
+      var steamCount = phase >= 3 ? 6 : 4;
+      for (var si = 0; si < steamCount; si++) {
+        var prog = (t * 1.35 + si / steamCount) % 1;
+        var side = (si % 2 === 0) ? -1 : 1;
+        var sx = cx + side * (drawSize * 0.26 + prog * 28) + Math.sin(prog * 6 + si) * 7;
+        var sy = boss.y - bodyH * 0.74 - prog * 78;
+        var sr = 8 + prog * 14;
+
+        ctx.globalAlpha = Math.sin(prog * Math.PI) * 0.72;
+        ctx.fillStyle = (si % 2 === 0) ? pal.cream : '#fed7aa';
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Lively amber fury spark rising alongside steam
+        var sparkY = boss.y - bodyH * 0.55 - ((t * 1.9 + si * 0.29) % 1) * 110;
+        var sparkX = cx + side * (drawSize * 0.34 + Math.sin(t * 7 + si) * 14);
+        ctx.globalAlpha = 0.85;
+        drawFourPointSparkle(ctx, sparkX, sparkY, 7.5, t * 6 + si, pal.gold, pal.ink, 1.5);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Phase 3: Dramatic tilted spinning inkwell purple-gold gravity orbit rings + crackling radial speedlines
+    if (phase >= 3 && boss.y > -40) {
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // Crackling radial speedlines behind BOSS
+      for (var rl = 0; rl < 12; rl++) {
+        var rAng = (rl * Math.PI * 2) / 12 + t * 1.4;
+        var rPulse = 0.78 + Math.sin(t * 18 + rl * 1.7) * 0.22;
+        ctx.strokeStyle = (rl % 2 === 0) ? 'rgba(245, 184, 46, 0.55)' : 'rgba(192, 132, 252, 0.50)';
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(rAng) * auraR * 0.72, Math.sin(rAng) * auraR * 0.72);
+        ctx.lineTo(Math.cos(rAng) * auraR * (1.06 * rPulse), Math.sin(rAng) * auraR * (1.06 * rPulse));
+        ctx.stroke();
+      }
+
+      // Two crossed tilted spinning gravity orbit rings
+      var tilts = [-0.28, 0.32];
+      for (var ti = 0; ti < 2; ti++) {
+        ctx.save();
+        ctx.rotate(tilts[ti] + Math.sin(t * 1.8 + ti) * 0.08);
+        var rx = auraR * (0.98 + ti * 0.12);
+        var ry = auraR * (0.30 + ti * 0.06);
+
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 8.5;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = (ti === 0) ? '#9333ea' : pal.gold;
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Orbiting gravity sparkle nodes on each ring
+        for (var oi = 0; oi < 2; oi++) {
+          var oa = t * (ti === 0 ? 3.2 : -2.6) + oi * Math.PI;
+          var ox = Math.cos(oa) * rx;
+          var oy = Math.sin(oa) * ry;
+          drawFourPointSparkle(ctx, ox, oy, 10, oa * 2, (ti === 0) ? pal.gold : '#e9d5ff', pal.ink, 1.8);
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function drawPinballTrails(ctx, boss, t) {
+    if (!boss.trails || boss.trails.length === 0) return;
+    var pal = getPalette();
+    var m10 = getBossMetric(10);
+    var trailSize = boss.size * (m10.scale || 1);
+    var centerOff = Math.max(0.18, m10.footY - m10.centerY) * trailSize;
+    var n = boss.trails.length;
+
+    ctx.save();
+    // Fiery gold-crimson inked comet streaks connecting rolling trail path
+    if (n >= 2) {
+      var tail = boss.trails[0];
+      var headX = boss.x;
+      var headY = boss.y - centerOff;
+      var tailX = tail.x;
+      var tailY = tail.y - centerOff;
+      var ang = Math.atan2(headY - tailY, headX - tailX);
+      var dist = Math.hypot(headX - tailX, headY - tailY);
+      if (dist > 14) {
+        ctx.save();
+        ctx.translate(headX, headY);
+        ctx.rotate(ang);
+        ctx.globalAlpha = 0.72;
+        ctx.fillStyle = pal.crimson;
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 3.2;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, -trailSize * 0.34);
+        ctx.lineTo(-dist * 1.18, -trailSize * 0.10);
+        ctx.lineTo(-dist * 0.92, 0);
+        ctx.lineTo(-dist * 1.24, trailSize * 0.10);
+        ctx.lineTo(0, trailSize * 0.34);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = pal.gold;
+        ctx.beginPath();
+        ctx.moveTo(0, -trailSize * 0.18);
+        ctx.lineTo(-dist * 0.96, 0);
+        ctx.lineTo(0, trailSize * 0.18);
+        ctx.closePath();
+        ctx.fill();
+
+        // Speed rings trailing behind rolling BOSS
+        for (var sr = 1; sr <= 2; sr++) {
+          var sx = -dist * (0.35 * sr);
+          var ry = trailSize * (0.36 - sr * 0.07);
+          ctx.strokeStyle = pal.ink;
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.ellipse(sx, 0, 8, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = (sr === 1) ? pal.gold : pal.cream;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.ellipse(sx, 0, 8, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+
+    // Original pixel-faithful frame-10 afterimages with clean fading opacity
+    for (var i = 0; i < n; i++) {
+      var tr = boss.trails[i];
+      drawBossFrame(
+        ctx,
+        tr.frame !== undefined ? tr.frame : 10,
+        tr.x,
+        tr.y,
+        boss.size,
+        1,
+        1,
+        tr.angle,
+        (tr.alpha || 0.35) * 0.55,
+        0,
+        { visScale: m10.scale || 1, useMetrics: true }
+      );
+    }
+  }
+
+  function drawBossTelegraphs(ctx, boss, drawSize, m, t) {
     var C = getConst();
     var pal = getPalette();
     var GY = C.GROUND_Y;
     var tele = boss.telegraph;
 
-    // Slam telegraph (explicit telegraph object OR state fallback)
+    // 1) Slam telegraph (METEOR_SLAM / SKY_SLAM)
     var isSlamTele = (tele && tele.type === 'slam') ||
-      (boss.skillName === 'SKY_SLAM' &&
+      ((boss.skillName === 'SKY_SLAM' || boss.skillName === 'METEOR_SLAM') &&
         (boss.state === 'TELEGRAPH' || boss.state === 'ASCEND' || boss.state === 'LOCK' || boss.state === 'FALLING'));
 
     if (isSlamTele) {
@@ -1195,9 +1597,9 @@
       ctx.restore();
     }
 
-    // Roll telegraph (explicit telegraph object OR state fallback)
+    // 2) Roll telegraph (PINBALL_RICOCHET / ROLL_BALL)
     var isRollTele = (tele && tele.type === 'roll') ||
-      (boss.skillName === 'ROLL_BALL' && boss.state === 'CHARGE');
+      ((boss.skillName === 'ROLL_BALL' || boss.skillName === 'PINBALL_RICOCHET') && boss.state === 'CHARGE');
 
     if (isRollTele) {
       var dir = (tele && tele.dir) || boss.dir || -1;
@@ -1208,7 +1610,6 @@
       var laneW = Math.abs(endX - startX);
 
       ctx.save();
-      // Striped floor danger lane ribbon
       if (laneW > 20) {
         ctx.fillStyle = 'rgba(220, 38, 38, 0.22)';
         ctx.fillRect(leftX, laneY - 18, laneW, 34);
@@ -1216,7 +1617,6 @@
         ctx.lineWidth = 2.5;
         ctx.strokeRect(leftX, laneY - 18, laneW, 34);
 
-        // Marching cartoon danger chevron arrows pointing in telegraph.dir
         var spacing = 84;
         var shift = (t * 280) % spacing;
         var count = Math.ceil(laneW / spacing) + 1;
@@ -1260,6 +1660,119 @@
       }
       ctx.restore();
     }
+
+    // 3) Hop Arc telegraph (BELLY_BOUNCE_BLITZ): animated parabolic trajectory + pulsing landing target
+    if (tele && tele.type === 'hop_arc') {
+      var fx = (typeof tele.fromX === 'number') ? tele.fromX : boss.x;
+      var fy = (typeof tele.fromY === 'number') ? tele.fromY : GY;
+      var toX = (typeof tele.toX === 'number') ? tele.toX : (boss.targetX || 640);
+      var toY = (typeof tele.toY === 'number') ? tele.toY : GY;
+      var peakY = (typeof tele.peakY === 'number') ? tele.peakY : 240;
+      var ctrlX = (fx + toX) * 0.5;
+      // Quadratic Bezier control point so midpoint at u=0.5 hits peakY cleanly
+      var ctrlY = 2 * peakY - 0.5 * (fy + toY);
+      var hPulse = 0.8 + Math.sin(t * 20) * 0.2;
+
+      ctx.save();
+      // Ink outline behind dashed arc
+      ctx.strokeStyle = 'rgba(20, 13, 10, 0.55)';
+      ctx.lineWidth = 8;
+      ctx.setLineDash([16, 12]);
+      ctx.lineDashOffset = -t * 170;
+      ctx.beginPath();
+      ctx.moveTo(fx, fy - 42);
+      ctx.quadraticCurveTo(ctrlX, ctrlY - 42, toX, toY - 12);
+      ctx.stroke();
+
+      ctx.strokeStyle = pal.gold;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(fx, fy - 42);
+      ctx.quadraticCurveTo(ctrlX, ctrlY - 42, toX, toY - 12);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Marching glowing trajectory beads along the parabola
+      for (var hb = 0; hb < 5; hb++) {
+        var u = ((t * 1.15 + hb * 0.2) % 1);
+        var inv = 1 - u;
+        var bx = inv * inv * fx + 2 * inv * u * ctrlX + u * u * toX;
+        var by = inv * inv * (fy - 42) + 2 * inv * u * (ctrlY - 42) + u * u * (toY - 12);
+        ctx.fillStyle = (hb % 2 === 0) ? pal.cream : pal.gold;
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(bx, by, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Pulsing landing target ring on stage floor
+      var lrX = 86 * (0.92 + hPulse * 0.1);
+      var lrY = 18 * (0.92 + hPulse * 0.1);
+      ctx.fillStyle = 'rgba(245, 184, 46, 0.28)';
+      ctx.strokeStyle = pal.ink;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(toX, toY + 1, lrX, lrY, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = pal.crimson;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(toX, toY + 1, lrX * 0.65, lrY * 0.65, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = pal.gold;
+      ctx.beginPath();
+      ctx.ellipse(toX, toY + 1, lrX * 0.28, lrY * 0.28, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // Foreground glasses prism charge starburst (drawn AFTER BOSS so lens glint sits cleanly at glasses level)
+  function drawBossForegroundGlint(ctx, boss, drawSize, m, t) {
+    var pal = getPalette();
+    var tele = boss.telegraph;
+    var bodyH = Math.max(0.45, m.footY - m.bodyTopY) * drawSize;
+    var glassY = (tele && typeof tele.y === 'number') ? tele.y : (boss.y - bodyH * 0.87);
+    var glassX = (tele && typeof tele.x === 'number') ? tele.x : boss.x;
+
+    if (tele && tele.type === 'prism') {
+      var pProg = (typeof tele.progress === 'number')
+        ? clamp(tele.progress, 0, 1)
+        : ((typeof tele.pulse === 'number') ? clamp(tele.pulse, 0, 1) : ((t * 2.2) % 1));
+      var gp = 0.78 + Math.sin(t * 30) * 0.22;
+
+      ctx.save();
+      // Converging cyan/gold/crimson prism charge rings around twin glasses
+      var pColors = [pal.cyan, pal.gold, pal.crimson];
+      for (var pr = 0; pr < 3; pr++) {
+        var rPhase = (1 - ((pProg + pr * 0.33) % 1));
+        var rad = 14 + rPhase * 52;
+        ctx.globalAlpha = clamp((1 - rPhase) * 1.4, 0.15, 0.85);
+        ctx.strokeStyle = pColors[pr];
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(glassX, glassY, rad, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+
+      // Iconic flashing twin-lens 4-point glasses glint starbursts
+      var lensSpread = drawSize * 0.048;
+      drawFourPointSparkle(ctx, glassX - lensSpread, glassY, 22 * gp, t * 4.5, '#ffffff', pal.ink, 2.2);
+      drawFourPointSparkle(ctx, glassX + lensSpread, glassY, 22 * gp, -t * 4.5, pal.cyan, pal.ink, 2.2);
+      drawFourPointSparkle(ctx, glassX - lensSpread, glassY, 10 * gp, 0, pal.gold, null, 0);
+      drawFourPointSparkle(ctx, glassX + lensSpread, glassY, 10 * gp, 0, '#ffffff', null, 0);
+      ctx.restore();
+    } else if (boss.state === 'TELEGRAPH' || boss.state === 'MOVE_SIDE') {
+      var gx = boss.x + (boss.facing || -1) * 10;
+      var gp2 = 0.7 + Math.sin(t * 24) * 0.3;
+      drawFourPointSparkle(ctx, gx, glassY, 18 * gp2, t * 3.5, pal.cream, pal.ink, 2);
+    }
   }
 
   function drawBoss(ctx, state, t) {
@@ -1271,26 +1784,6 @@
     var GY = C.GROUND_Y;
     var anims = getAnims();
 
-    // Floor & sky telegraphs behind boss
-    drawBossTelegraphs(ctx, boss, t);
-
-    // Contact shadow on GROUND_Y
-    var heightRatio = clamp(boss.y / GY, 0.16, 1.0);
-    ctx.save();
-    ctx.fillStyle = 'rgba(20, 13, 10, ' + (0.44 * heightRatio) + ')';
-    ctx.beginPath();
-    ctx.ellipse(boss.x, GY + 3, 98 * heightRatio, 17 * heightRatio, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Rolling afterimages (original pixel-faithful frame 10 with clean fading opacity)
-    if (boss.trails && boss.trails.length > 0) {
-      for (var i = 0; i < boss.trails.length; i++) {
-        var tr = boss.trails[i];
-        drawBossFrame(ctx, tr.frame !== undefined ? tr.frame : 10, tr.x, tr.y, boss.size, 1, 1, tr.angle, (tr.alpha || 0.35) * 0.55, 0);
-      }
-    }
-
     // Active animation frame from 13-frame sprite sheet
     var anim = anims[boss.anim] || anims.idle;
     var animTime = boss.animTime || 0;
@@ -1298,22 +1791,69 @@
       ? Math.floor(animTime * anim.fps) % anim.frames.length
       : Math.min(Math.floor(animTime * anim.fps), anim.frames.length - 1);
     var col = anim.frames[frameIdx];
+    var m = getBossMetric(col);
 
-    var jitterX = (boss.anim === 'charge' || boss.state === 'CHARGE' || boss.state === 'TELEGRAPH')
+    // Smoothly spring-damped scale normalization across all 13 frames
+    var targetScale = m.scale || 1.0;
+    if (typeof boss._visScale !== 'number' || !isFinite(boss._visScale)) {
+      boss._visScale = targetScale;
+    } else {
+      boss._visScale += (targetScale - boss._visScale) * 0.24;
+    }
+    var visScale = boss._visScale;
+    var drawSize = boss.size * visScale;
+
+    // 1) Floor & sky telegraphs behind boss
+    drawBossTelegraphs(ctx, boss, drawSize, m, t);
+
+    // 2) Behind-BOSS Phase Aura (strictly behind sprite, never tinting BOSS!)
+    drawBossPhaseAura(ctx, boss, drawSize, m, t);
+
+    // 3) Contact shadow on GROUND_Y scaled dynamically with height & body width
+    var heightRatio = clamp(boss.y / GY, 0.16, 1.0);
+    var shadowRx = clamp((m.wNorm || 0.7) * drawSize * 0.48, 66, 128) * heightRatio;
+    ctx.save();
+    ctx.fillStyle = 'rgba(20, 13, 10, ' + (0.44 * heightRatio) + ')';
+    ctx.beginPath();
+    ctx.ellipse(boss.x, GY + 3, shadowRx, 17 * heightRatio, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 4) Fiery pinball comet streaks + fading pixel-faithful rolling afterimages
+    drawPinballTrails(ctx, boss, t);
+
+    // 5) Main pixel-faithful 13-frame BOSS sprite
+    var jitterX = (boss.anim === 'charge' || boss.state === 'CHARGE' || boss.state === 'TELEGRAPH' || boss.state === 'TELEGRAPH_SLAM')
       ? Math.sin(t * 72) * 5
       : 0;
+
+    // Subtle directional flip ONLY on directional roll/prism skills (symmetric poses stay crisp!)
+    var allowFlip = (boss.skillName === 'PINBALL_RICOCHET' || boss.skillName === 'PRISM_GLASSES_BEAM');
+    var flipX = (allowFlip && boss.angle === 0 && boss.facing < 0) ? -1 : 1;
 
     // Only apply brief transient white hit-flash on damage (boss stays 100% pixel-faithful otherwise)
     var flashAlpha = (boss.hitFlash && boss.hitFlash > 0)
       ? clamp(0.45 + boss.hitFlash * 3.5, 0.45, 0.68)
       : 0;
 
-    drawBossFrame(ctx, col, boss.x + jitterX, boss.y, boss.size, boss.scaleX, boss.scaleY, boss.angle, 1, flashAlpha);
+    drawBossFrame(
+      ctx,
+      col,
+      boss.x + jitterX,
+      boss.y,
+      boss.size,
+      boss.scaleX,
+      boss.scaleY,
+      boss.angle,
+      1,
+      flashAlpha,
+      { visScale: visScale, flipX: flipX, useMetrics: true }
+    );
 
-    // Subtle external cartoon effects (NEVER modifying or drawing over the boss's appearance):
-    // 1) Orbiting cartoon dizzy stars above head during STUN
+    // 6) External cartoon accents (NEVER altering BOSS body):
+    // Orbiting cartoon dizzy stars above normalized head crown during STUN
     if (boss.state === 'STUN' || boss.anim === 'stun') {
-      var crownY = boss.y - boss.size * 0.98;
+      var crownY = boss.y - (m.footY - 0.02) * drawSize;
       ctx.save();
       for (var s = 0; s < 3; s++) {
         var sa = t * 4.5 + (s * Math.PI * 2) / 3;
@@ -1325,13 +1865,8 @@
       ctx.restore();
     }
 
-    // 2) Crisp glasses glint star during charge/telegraph
-    if (boss.state === 'TELEGRAPH' || boss.state === 'MOVE_SIDE') {
-      var gx = boss.x + (boss.facing || -1) * 10;
-      var gy = boss.y - boss.size * 0.74;
-      var gp = 0.7 + Math.sin(t * 24) * 0.3;
-      drawFourPointSparkle(ctx, gx, gy, 18 * gp, t * 3.5, pal.cream, pal.ink, 2);
-    }
+    // Twin-lens prism charge or telegraph glasses glint
+    drawBossForegroundGlint(ctx, boss, drawSize, m, t);
   }
 
   // =========================================================================
@@ -2200,10 +2735,260 @@
   }
 
   // =========================================================================
-  // 5. UNMISTAKABLE PARRY PINK & 1930s CARTOON HAZARDS
+  // 5. UNMISTAKABLE PARRY PINK, GRAVITY VORTEX, GEYSERS & 1930s HAZARDS
   // =========================================================================
+  function drawVortex(ctx, state, t) {
+    var v = state && state.vortex;
+    if (!v || !v.active) return;
+
+    var pal = getPalette();
+    var vx = (typeof v.x === 'number') ? v.x : 640;
+    var vy = (typeof v.y === 'number') ? v.y : 365;
+    var rad = v.radius || 190;
+    var intensity = (typeof v.intensity === 'number')
+      ? clamp(v.intensity, 0.12, 1)
+      : clamp((v.timer || 0.25) / Math.max(0.1, v.duration || 1.0), 0.18, 1);
+
+    ctx.save();
+    ctx.translate(vx, vy);
+
+    // 1) Deep swirling plum-purple radial gravity field aura
+    var aura = ctx.createRadialGradient(0, 0, 14, 0, 0, rad * 1.2);
+    aura.addColorStop(0, 'rgba(30, 12, 48, ' + (0.72 * intensity) + ')');
+    aura.addColorStop(0.42, 'rgba(126, 34, 206, ' + (0.34 * intensity) + ')');
+    aura.addColorStop(0.75, 'rgba(245, 184, 46, ' + (0.14 * intensity) + ')');
+    aura.addColorStop(1, 'rgba(126, 34, 206, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, 0, rad * 1.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2) Inward-pulling cartoon gravity wind streaks rushing toward center
+    ctx.lineCap = 'round';
+    for (var wi = 0; wi < 10; wi++) {
+      var wProg = (t * 1.9 + wi * 0.1) % 1;
+      var wAng = (wi * Math.PI * 2) / 10 + t * 0.8;
+      var rOuter = rad * (1.28 - wProg * 0.96);
+      var rInner = Math.max(20, rOuter - 34 * (1 - wProg * 0.5));
+      ctx.globalAlpha = Math.sin(wProg * Math.PI) * 0.85 * intensity;
+      ctx.strokeStyle = pal.ink;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(wAng) * rOuter, Math.sin(wAng) * rOuter);
+      ctx.lineTo(Math.cos(wAng) * rInner, Math.sin(wAng) * rInner);
+      ctx.stroke();
+
+      ctx.strokeStyle = (wi % 2 === 0) ? pal.gold : '#e9d5ff';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(wAng) * rOuter, Math.sin(wAng) * rOuter);
+      ctx.lineTo(Math.cos(wAng) * rInner, Math.sin(wAng) * rInner);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = intensity;
+
+    // 3) 3 multi-layered inked purple-gold cartoon spiral arms
+    var spin = -t * 5.2;
+    for (var arm = 0; arm < 3; arm++) {
+      var baseA = spin + (arm * Math.PI * 2) / 3;
+      ctx.beginPath();
+      for (var st = 0; st <= 18; st++) {
+        var u = st / 18;
+        var a = baseA + u * Math.PI * 1.45;
+        var sr = (14 + u * rad * 0.78) * (0.8 + intensity * 0.25);
+        var px = Math.cos(a) * sr;
+        var py = Math.sin(a) * sr;
+        if (st === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = pal.ink;
+      ctx.lineWidth = 10;
+      ctx.stroke();
+      ctx.strokeStyle = (arm % 2 === 0) ? '#a855f7' : pal.gold;
+      ctx.lineWidth = 5.2;
+      ctx.stroke();
+    }
+
+    // 4) Orbiting vintage cartoon stars around gravity horizon
+    for (var os = 0; os < 5; os++) {
+      var oa = -t * 3.8 + (os * Math.PI * 2) / 5;
+      var orad = rad * (0.42 + (os % 2) * 0.26) * (0.75 + intensity * 0.25);
+      drawFourPointSparkle(
+        ctx,
+        Math.cos(oa) * orad,
+        Math.sin(oa) * orad,
+        10 + (os % 2) * 4,
+        oa * 2,
+        (os % 2 === 0) ? pal.gold : pal.cream,
+        pal.ink,
+        2
+      );
+    }
+
+    // 5) Pulsing inked black-hole singularity core
+    var coreR = (20 + Math.sin(t * 28) * 3.5) * (0.75 + intensity * 0.35);
+    ctx.fillStyle = pal.ink;
+    ctx.strokeStyle = pal.gold;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, 0, coreR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = '#e9d5ff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, coreR * 0.58, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawGeysers(ctx, state, t) {
+    var list = state && state.geysers;
+    if (!list || list.length === 0) return;
+
+    var C = getConst();
+    var pal = getPalette();
+    var GY = C.GROUND_Y;
+
+    for (var i = 0; i < list.length; i++) {
+      var g = list[i];
+      if (!g) continue;
+      var gx = g.x || 640;
+      var gy = (typeof g.y === 'number') ? g.y : GY;
+      var gw = g.w || 64;
+      var warnDur = (typeof g.warnDur === 'number') ? g.warnDur : 0.6;
+      var activeDur = (typeof g.activeDur === 'number') ? g.activeDur : 0.52;
+      var fadeDur = (typeof g.fadeDur === 'number') ? g.fadeDur : 0.25;
+      var timer = g.timer || 0;
+      var mainCol = g.color || pal.crimson;
+
+      ctx.save();
+      if (timer < warnDur) {
+        // Telegraph: bubbling glowing floor crack + subtle vertical danger rails
+        var wp = clamp(timer / Math.max(0.01, warnDur), 0, 1);
+        var pulse = 0.72 + Math.sin(t * 32) * 0.28;
+
+        // Vertical dashed warning rails showing exact eruption column
+        ctx.strokeStyle = 'rgba(245, 184, 46, ' + (0.45 * wp + 0.2) + ')';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([10, 9]);
+        ctx.lineDashOffset = t * 140;
+        ctx.beginPath();
+        ctx.moveTo(gx - gw * 0.48, gy - (g.maxH || 270));
+        ctx.lineTo(gx - gw * 0.48, gy);
+        ctx.moveTo(gx + gw * 0.48, gy - (g.maxH || 270));
+        ctx.lineTo(gx + gw * 0.48, gy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Widening glowing magma crack on stage floor
+        ctx.fillStyle = pal.ink;
+        ctx.beginPath();
+        ctx.ellipse(gx, gy + 1, gw * (0.45 + wp * 0.25), 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = mainCol;
+        ctx.beginPath();
+        ctx.ellipse(gx, gy + 1, gw * (0.36 + wp * 0.2), 7.5 * pulse, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = pal.gold;
+        ctx.beginPath();
+        ctx.ellipse(gx, gy + 1, gw * (0.2 + wp * 0.14), 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Bubbling energy/magma blisters popping out of crack
+        for (var b = 0; b < 4; b++) {
+          var bp = (t * 3.8 + b * 0.25 + i * 0.17) % 1;
+          var bx = gx + (b - 1.5) * (gw * 0.22);
+          var by = gy - 4 - bp * (28 + wp * 34);
+          var br = (4.5 + (b % 2) * 3) * (1 - bp * 0.55);
+          ctx.fillStyle = (b % 2 === 0) ? pal.gold : mainCol;
+          ctx.strokeStyle = pal.ink;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(bx, by, br, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else {
+        // Active eruption & fade: towering inked crimson-gold cartoon energy pillar!
+        var actT = timer - warnDur;
+        var alpha = actT > activeDur ? clamp(1 - (actT - activeDur) / Math.max(0.01, fadeDur), 0, 1) : 1;
+        var h = (typeof g.curH === 'number' && g.curH > 0) ? g.curH : (g.maxH || 270);
+        if (h < 8 || alpha <= 0.02) {
+          ctx.restore();
+          continue;
+        }
+        var halfW = gw * 0.5 * (0.72 + alpha * 0.28);
+
+        ctx.globalAlpha = alpha;
+        // Soft fiery glow behind pillar
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.22)';
+        ctx.fillRect(gx - halfW * 1.45, gy - h - 18, halfW * 2.9, h + 22);
+
+        // Undulating 1930s cartoon outer crimson-inked wave column
+        var segs = 12;
+        var stepY = h / segs;
+        ctx.beginPath();
+        ctx.moveTo(gx - halfW * 1.1, gy + 2);
+        for (var s1 = 1; s1 <= segs; s1++) {
+          var py1 = gy - s1 * stepY;
+          var waveL = Math.sin(s1 * 1.15 - t * 32 + i) * 7;
+          ctx.lineTo(gx - halfW + waveL, py1);
+        }
+        for (var s2 = segs; s2 >= 0; s2--) {
+          var py2 = gy - s2 * stepY;
+          var waveR = Math.cos(s2 * 1.15 - t * 32 + i) * 7;
+          ctx.lineTo(gx + halfW + waveR, py2);
+        }
+        ctx.closePath();
+        ctx.fillStyle = mainCol;
+        ctx.fill();
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 4;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        // Inner amber-gold torrent
+        ctx.fillStyle = pal.gold;
+        ctx.fillRect(gx - halfW * 0.62, gy - h + 6, halfW * 1.24, Math.max(0, h - 4));
+
+        // Sizzling cream-white core
+        var coreW = halfW * (0.34 + Math.sin(t * 48 + i) * 0.07);
+        ctx.fillStyle = '#fffbeb';
+        ctx.fillRect(gx - coreW, gy - h + 10, coreW * 2, Math.max(0, h - 8));
+
+        // Churning scalloped cartoon cap burst cloud at top of geyser
+        drawStarPolygon(ctx, gx, gy - h, 10, halfW * 1.38, halfW * 0.78, t * 8 + i);
+        ctx.fillStyle = pal.gold;
+        ctx.fill();
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+
+        drawStarPolygon(ctx, gx, gy - h, 6, halfW * 0.78, halfW * 0.42, -t * 10);
+        ctx.fillStyle = '#fffbeb';
+        ctx.fill();
+
+        // Glowing inked floor base ring
+        ctx.fillStyle = pal.gold;
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.ellipse(gx, gy + 1, halfW * 1.28, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   function drawHazards(ctx, state, t) {
     if (!state) return;
+    drawGeysers(ctx, state, t);
     drawShockwaves(ctx, state.shockwaves, t);
     drawProjectiles(ctx, state.projectiles, t);
     drawParryObjects(ctx, state.parryObjects, t);
@@ -2281,13 +3066,15 @@
       var r = pr.r || 34;
       var isPink = !!pr.parryable;
 
-      // Ground landing telegraph shadow ellipse
-      ctx.save();
-      ctx.fillStyle = isPink ? 'rgba(255, 94, 168, 0.28)' : 'rgba(245, 158, 11, 0.26)';
-      ctx.beginPath();
-      ctx.ellipse(pr.x, GY + 1, r * 0.92, 8, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      // Ground landing telegraph shadow ellipse (skip low floor-skimmers so they stay clean)
+      if (pr.kind !== 'floor_spark' && (pr.warnTime > 0 || pr.y < GY - 24)) {
+        ctx.save();
+        ctx.fillStyle = isPink ? 'rgba(255, 94, 168, 0.28)' : 'rgba(245, 158, 11, 0.24)';
+        ctx.beginPath();
+        ctx.ellipse(pr.x, GY + 1, r * 0.9, 7.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
 
       // Top-of-screen cartoon warning badge + dashed drop line while warnTime > 0
       if (pr.warnTime > 0) {
@@ -2338,16 +3125,39 @@
         continue;
       }
 
-      // Active falling projectile
+      // Active projectile
       if (isPink) {
-        // Unmistakable Cuphead Parry Pink comic star-orb (never alters boss sprite!)
+        // UNMISTAKABLE CUPHEAD PARRY PINK for ALL parryable: true projectiles
         drawParryPinkAura(ctx, pr.x, pr.y, r, t);
         ctx.save();
         ctx.translate(pr.x, pr.y);
-        ctx.rotate(pr.rot || t * 5);
 
-        if (pr.kind === 'star') {
-          drawStarPolygon(ctx, 0, 0, 5, r * 1.12, r * 0.56, 0);
+        if (pr.kind === 'prism_shard') {
+          var pAng = Math.atan2(pr.vy || 0, pr.vx || 1);
+          ctx.rotate(pAng);
+          ctx.beginPath();
+          ctx.moveTo(r * 1.45, 0);
+          ctx.lineTo(0, -r * 0.75);
+          ctx.lineTo(-r * 1.25, 0);
+          ctx.lineTo(0, r * 0.75);
+          ctx.closePath();
+          ctx.fillStyle = pal.parryPink;
+          ctx.fill();
+          ctx.strokeStyle = pal.ink;
+          ctx.lineWidth = 3.2;
+          ctx.lineJoin = 'round';
+          ctx.stroke();
+          ctx.fillStyle = pal.parryCore;
+          ctx.beginPath();
+          ctx.moveTo(r * 0.9, 0);
+          ctx.lineTo(0, -r * 0.35);
+          ctx.lineTo(-r * 0.65, 0);
+          ctx.lineTo(0, r * 0.35);
+          ctx.closePath();
+          ctx.fill();
+        } else if (pr.kind === 'star' || pr.kind === 'ring_orb') {
+          ctx.rotate(pr.rot || t * 5);
+          drawStarPolygon(ctx, 0, 0, 5, r * 1.15, r * 0.56, 0);
           ctx.fillStyle = pal.parryPink;
           ctx.fill();
           ctx.strokeStyle = pal.ink;
@@ -2358,8 +3168,21 @@
           drawStarPolygon(ctx, 0, 0, 5, r * 0.58, r * 0.28, 0);
           ctx.fillStyle = pal.parryCore;
           ctx.fill();
+        } else if (pr.kind === 'floor_spark' || pr.kind === 'debris') {
+          ctx.rotate(pr.rot || t * 9);
+          drawStarPolygon(ctx, 0, 0, 7, r * 1.18, r * 0.62, 0);
+          ctx.fillStyle = pal.parryPink;
+          ctx.fill();
+          ctx.strokeStyle = pal.ink;
+          ctx.lineWidth = 3.2;
+          ctx.lineJoin = 'round';
+          ctx.stroke();
+          ctx.fillStyle = pal.parryCore;
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.45, 0, Math.PI * 2);
+          ctx.fill();
         } else {
-          // Chunky scalloped Parry Pink sphere with bright inner shine & comic rings
+          ctx.rotate(pr.rot || t * 5);
           drawStarPolygon(ctx, 0, 0, 10, r * 1.06, r * 0.88, 0);
           ctx.fillStyle = pal.parryPink;
           ctx.fill();
@@ -2375,12 +3198,131 @@
           ctx.lineWidth = 2;
           ctx.stroke();
 
-          // Glossy crescent highlight
           ctx.fillStyle = '#ffffff';
           ctx.beginPath();
           ctx.arc(-r * 0.2, -r * 0.2, r * 0.2, 0, Math.PI * 2);
           ctx.fill();
         }
+        ctx.restore();
+      } else if (pr.kind === 'ring_orb') {
+        // Faceted rotating glowing crimson-gold star-orb
+        ctx.save();
+        ctx.translate(pr.x, pr.y);
+        ctx.fillStyle = 'rgba(245, 184, 46, 0.28)';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.42, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.rotate(pr.rot || t * 6);
+        drawStarPolygon(ctx, 0, 0, 8, r * 1.14, r * 0.66, 0);
+        ctx.fillStyle = pal.crimson;
+        ctx.fill();
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 3;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        drawStarPolygon(ctx, 0, 0, 4, r * 0.72, r * 0.34, Math.PI * 0.25);
+        ctx.fillStyle = pal.gold;
+        ctx.fill();
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        ctx.fillStyle = '#fffbeb';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (pr.kind === 'debris') {
+        // Spinning cartoon jagged bolt/spark debris from wall crash
+        ctx.save();
+        ctx.translate(pr.x, pr.y);
+        ctx.rotate(pr.rot || t * 11);
+
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.26)';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.35, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(r * 1.15, -r * 0.2);
+        ctx.lineTo(r * 0.25, -r * 1.05);
+        ctx.lineTo(-r * 0.95, -r * 0.55);
+        ctx.lineTo(-r * 1.1, r * 0.45);
+        ctx.lineTo(r * 0.1, r * 1.05);
+        ctx.lineTo(r * 0.85, r * 0.65);
+        ctx.closePath();
+        ctx.fillStyle = pal.amber;
+        ctx.fill();
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 3;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        drawFourPointSparkle(ctx, 0, 0, r * 0.62, -t * 8, '#fffbeb', pal.ink, 1.5);
+        ctx.restore();
+      } else if (pr.kind === 'floor_spark') {
+        // Crackling ground-skimming amber-gold electric lightning ball
+        ctx.save();
+        ctx.translate(pr.x, pr.y);
+
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.30)';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.55, 0, Math.PI * 2);
+        ctx.fill();
+
+        drawStarPolygon(ctx, 0, 0, 6, r * 1.28, r * 0.56, t * 16);
+        ctx.fillStyle = pal.gold;
+        ctx.fill();
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 3;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.26, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (pr.kind === 'prism_shard') {
+        // Elongated diamond prism crystal dart aligned with velocity
+        var sAng = Math.atan2(pr.vy || 0, pr.vx || 1);
+        ctx.save();
+        ctx.translate(pr.x, pr.y);
+        ctx.rotate(sAng);
+
+        ctx.beginPath();
+        ctx.moveTo(r * 1.5, 0);
+        ctx.lineTo(0, -r * 0.72);
+        ctx.lineTo(-r * 1.25, 0);
+        ctx.lineTo(0, r * 0.72);
+        ctx.closePath();
+        ctx.fillStyle = pal.crimson;
+        ctx.fill();
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 3;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        // Bright faceted cream-gold crystal upper edge
+        ctx.beginPath();
+        ctx.moveTo(r * 1.35, 0);
+        ctx.lineTo(0, -r * 0.58);
+        ctx.lineTo(-r * 0.85, 0);
+        ctx.closePath();
+        ctx.fillStyle = pal.gold;
+        ctx.fill();
+
+        ctx.fillStyle = '#fffbeb';
+        ctx.beginPath();
+        ctx.ellipse(r * 0.2, -r * 0.14, r * 0.42, r * 0.14, 0, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
       } else {
         // Regular non-parryable barrage ball: pixel-faithful mini roll-ball (frame 10) framed with warm amber inked ring
@@ -2398,7 +3340,7 @@
         ctx.restore();
 
         if (sheetReady) {
-          drawBossFrame(ctx, 10, pr.x, pr.y + r, r * 2.02, 1, 1, pr.rot || 0, 0.98, 0);
+          drawBossFrame(ctx, 10, pr.x, pr.y + r, r * 2.02, 1, 1, pr.rot || 0, 0.98, 0, { useMetrics: false });
         } else {
           ctx.save();
           ctx.fillStyle = pal.amber;
@@ -2473,6 +3415,9 @@
       var dx = Math.cos(ang);
       var dy = Math.sin(ang);
       var beamDist = 1650;
+      if (dy > 0.03 && ls.oy < GY) {
+        beamDist = Math.min(1650, (GY - ls.oy) / dy);
+      }
       var ex = ls.ox + dx * beamDist;
       var ey = ls.oy + dy * beamDist;
 
@@ -2557,7 +3502,8 @@
         var ringOff = (t * 880) % ringGap;
         ctx.strokeStyle = pal.cream;
         ctx.lineWidth = 3;
-        for (var rx = 44 + ringOff; rx < 1400; rx += ringGap) {
+        var maxRingX = Math.min(1400, beamDist - 12);
+        for (var rx = 44 + ringOff; rx < maxRingX; rx += ringGap) {
           ctx.beginPath();
           ctx.ellipse(rx, 0, 7, 23 * scaleW, 0, 0, Math.PI * 2);
           ctx.stroke();
@@ -2573,17 +3519,52 @@
         ctx.stroke();
         drawFourPointSparkle(ctx, ls.ox, ls.oy, 20 * scaleW, -t * 10, '#ffffff', null, 0);
 
-        // Sizzling comic ground-scorch flare if beam intersects stage floor
-        if (dy > 0.04) {
+        // Blazing animated floor scorch fountain at exact GROUND_Y intersection
+        if (dy > 0.03) {
           var hitDist = (GY - ls.oy) / dy;
           var gx = ls.ox + dx * hitDist;
           if (hitDist > 0 && gx > -20 && gx < C.CANVAS_W + 20) {
-            drawStarPolygon(ctx, gx, GY - 4, 8, 28 * scaleW, 13 * scaleW, t * 16);
-            ctx.fillStyle = pal.gold;
+            // Molten floor hotspot glow
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.38)';
+            ctx.beginPath();
+            ctx.ellipse(gx, GY + 1, 46 * scaleW, 12 * scaleW, 0, 0, Math.PI * 2);
             ctx.fill();
+
+            ctx.fillStyle = '#fffbeb';
             ctx.strokeStyle = pal.ink;
             ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.ellipse(gx, GY, 22 * scaleW, 6.5 * scaleW, 0, 0, Math.PI * 2);
+            ctx.fill();
             ctx.stroke();
+
+            // Twin comic starburst flares
+            drawStarPolygon(ctx, gx, GY - 6, 8, 34 * scaleW, 14 * scaleW, t * 18);
+            ctx.fillStyle = pal.crimson;
+            ctx.fill();
+            ctx.strokeStyle = pal.ink;
+            ctx.lineWidth = 2.8;
+            ctx.stroke();
+
+            drawStarPolygon(ctx, gx, GY - 5, 6, 20 * scaleW, 9 * scaleW, -t * 14);
+            ctx.fillStyle = pal.gold;
+            ctx.fill();
+
+            // 6 arcing molten cartoon sparks spraying upward from scorch fountain
+            for (var spk = 0; spk < 6; spk++) {
+              var spProg = (t * 4.4 + spk * 0.17) % 1;
+              var spDir = (spk % 2 === 0 ? -1 : 1) * (18 + (spk % 3) * 16);
+              var spX = gx + spDir * spProg;
+              var spY = GY - 4 - (72 * spProg - 52 * spProg * spProg);
+              var spR = (4.5 - spProg * 2.5) * scaleW;
+              ctx.fillStyle = (spk % 2 === 0) ? '#fffbeb' : pal.gold;
+              ctx.strokeStyle = pal.ink;
+              ctx.lineWidth = 1.6;
+              ctx.beginPath();
+              ctx.arc(spX, spY, Math.max(1.2, spR), 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
           }
         }
       }
@@ -2725,27 +3706,36 @@
       var alpha = clamp(life / (maxL * 0.35), 0, 1);
       var pop = age < 0.14 ? easeOutBack(age / 0.14) : 1;
       var scale = (ft.scale || 1) * pop;
-      var isBurst = forceBurst || ft.burst || ft.big;
+      var rawText = String(ft.text || '');
+      var upperKey = rawText.trim().toUpperCase();
+      var isBurst = !!(forceBurst || ft.burst || ft.big || COMIC_SFX_WORDS[upperKey]);
 
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.translate(ft.x, ft.y);
-      ctx.rotate(isBurst ? -0.09 : -0.04);
+      ctx.rotate(isBurst ? -0.095 : -0.04);
       ctx.scale(scale, scale);
 
       if (isBurst) {
-        drawStarPolygon(ctx, 0, 0, 10, 44, 24, 0.2);
-        ctx.fillStyle = pal.cream;
+        // Bold tilted vintage comic starburst backing for onomatopoeia (WHAM!, BOING!, CRASH!, ZAP!, BOOM!, PARRY!)
+        var burstRx = Math.max(46, rawText.length * 9.5 + 16);
+        drawStarPolygon(ctx, 0, 0, 10, burstRx, burstRx * 0.56, 0.22);
+        ctx.fillStyle = (upperKey === 'PARRY!') ? pal.parryCore : pal.cream;
         ctx.fill();
         ctx.strokeStyle = pal.ink;
-        ctx.lineWidth = 3.2;
+        ctx.lineWidth = 3.6;
         ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        drawStarPolygon(ctx, 0, 0, 10, burstRx * 0.78, burstRx * 0.44, 0.22);
+        ctx.strokeStyle = (upperKey === 'PARRY!') ? pal.parryPink : pal.gold;
+        ctx.lineWidth = 2;
         ctx.stroke();
       }
 
-      var fontSize = isBurst ? 26 : 22;
+      var fontSize = isBurst ? 27 : 22;
       var font = '900 ' + fontSize + 'px "Arial Black", "PingFang SC", "Microsoft YaHei", sans-serif';
-      drawInkedText(ctx, String(ft.text || ''), 0, 0, font, ft.color || pal.gold, 5.5, 2.5);
+      drawInkedText(ctx, rawText, 0, 0, font, ft.color || pal.gold, isBurst ? 6.5 : 5.5, 2.8);
       ctx.restore();
     }
     ctx.restore();
@@ -3157,6 +4147,8 @@
     var isDyingOrLost = (state.gameState === 'DYING' || state.gameState === 'LOSE');
 
     drawArena(ctx, state, t);
+    drawFloorDecals(ctx, state, t);
+    drawVortex(ctx, state, t);
     drawBoss(ctx, state, t);
     drawHazards(ctx, state, t);
 

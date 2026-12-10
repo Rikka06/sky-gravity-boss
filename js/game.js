@@ -54,7 +54,11 @@
     slam: '“泰山压顶滋味如何？粉色冲击波可是用来起跳招架的！”',
     roll: '“全速滚压从不踩刹车，空中轻拍粉色星星才能华丽越过！”',
     laser: '“眼镜死光专治发呆！高光束记得下蹲，低光束快起跳！”',
-    barrage: '“漫天空投暗藏玄机，盯紧安全缺口，顺手拍碎粉色球攒牌！”'
+    barrage: '“漫天空投暗藏玄机，盯紧安全缺口，顺手拍碎粉色球攒牌！”',
+    vortex: '“黑洞引力只是热身，向外奔跑或烟雾冲刺，拍碎粉色环星反击！”',
+    bounce: '“弹性连跳节奏很快，看准虚线落点，顺手拍起弹跳粉星！”',
+    geyser: '“裂地喷泉冒烟就要喷发啦，快离开地面裂缝！”',
+    finale: '“终极连招火力全开，熬过这波就能抓住破绽翻盘！”'
   };
 
   var GRADE_ORDER = ['C', 'B', 'B+', 'A', 'A+', 'S'];
@@ -358,6 +362,9 @@
       shockwaves: [],
       projectiles: [],
       lasers: [],
+      geysers: [],
+      vortex: null,
+      floorDecals: [],
       parryObjects: [],
       orbs: [],
       particles: [],
@@ -948,6 +955,7 @@
     state.gameState = 'DYING';
     state.cutIn.active = false;
     state.superBeam = null;
+    state.vortex = null;
     state.hitstop = 0;
 
     var C = getConst();
@@ -980,6 +988,7 @@
     state.gameState = 'LOSE';
     state.cutIn.active = false;
     state.superBeam = null;
+    state.vortex = null;
     if (!state.deathGhost || !state.deathGhost.active) {
       var C = getConst();
       var p = state.player;
@@ -1042,6 +1051,8 @@
     state.shockwaves.length = 0;
     state.projectiles.length = 0;
     state.lasers.length = 0;
+    if (state.geysers) state.geysers.length = 0;
+    state.vortex = null;
     state.parryObjects.length = 0;
 
     var b = state.boss;
@@ -1655,6 +1666,19 @@
     }
 
     p.x += p.vx * dt;
+    // Gentle, readable horizontal pull during GRAVITY_WELL_RING vortex charge
+    // (clamped well below PLAYER_SPEED so player can always run away, jump, or Smoke-Dash)
+    if (state.gameState === 'PLAYING' && state.vortex && state.vortex.active) {
+      var vDx = state.vortex.x - p.x;
+      if (Math.abs(vDx) > 18) {
+        var vIntensity = clamp(state.vortex.intensity || 0, 0, 1);
+        var vBasePull = state.vortex.pullStrength || 175;
+        var vSpeed = clamp(vBasePull * (0.45 + 0.55 * vIntensity), 0, 185);
+        if (p.ducking) vSpeed *= 0.45;
+        var vSign = vDx > 0 ? 1 : -1;
+        p.x += vSign * vSpeed * dt;
+      }
+    }
     p.y += p.vy * dt;
     p.x = clamp(p.x, PLAYER_MIN_X, C.CANVAS_W - PLAYER_MIN_X);
 
@@ -2083,7 +2107,21 @@
       var bodyDist = hypot(pBox.cx - bossBox.cx, pBox.cy - bossBox.cy);
       var hitR = pBox.r + bossBox.r * 0.86;
       if (bodyDist <= hitR) {
-        var bodyCause = (b.skillName === 'ROLL_BALL' || b.state === 'ROLLING') ? 'roll' : 'slam';
+        var bodyCause = 'slam';
+        if (
+          b.skillName === 'PINBALL_RICOCHET' ||
+          b.skillName === 'ROLL_BALL' ||
+          b.state === 'ROLLING' ||
+          b.state === 'RICOCHET_AIR'
+        ) {
+          bodyCause = 'roll';
+        } else if (b.skillName === 'BELLY_BOUNCE_BLITZ' || b.state === 'HOP_AIR') {
+          bodyCause = 'bounce';
+        } else if (b.skillName === 'GRAVITY_PRESSURE_COMBO') {
+          bodyCause = 'finale';
+        } else if (b.skillName === 'GRAVITY_WELL_RING') {
+          bodyCause = 'vortex';
+        }
         hurtPlayer(bodyCause);
         return;
       } else if (bodyDist <= hitR + 30) {
@@ -2101,21 +2139,31 @@
       var closestY = clamp(pBox.cy, sw.y - swH, sw.y);
       var swDist = hypot(pBox.cx - closestX, pBox.cy - closestY);
       if (swDist <= pBox.r) {
-        hurtPlayer('slam');
+        var swCause = sw.cause ||
+          (b.skillName === 'BELLY_BOUNCE_BLITZ' ? 'bounce' :
+            (b.skillName === 'GRAVITY_PRESSURE_COMBO' ? 'finale' : 'slam'));
+        hurtPlayer(swCause);
         return;
       } else if (swDist <= pBox.r + 28) {
         tryGraze(pBox.cx, pBox.cy);
       }
     }
 
-    // 4. Barrage Projectiles
+    // 4. Unified Projectiles (ball, star, ring_orb, debris, floor_spark, prism_shard)
     for (i = 0; i < state.projectiles.length; i++) {
       var pr = state.projectiles[i];
       if (!pr || pr.parried || (pr.warnTime || 0) > 0) continue;
       var prDist = hypot(pBox.cx - pr.x, pBox.cy - pr.y);
       var prHitR = pBox.r + (pr.r || 20) * 0.84;
       if (prDist <= prHitR) {
-        hurtPlayer('barrage');
+        var prCause = pr.cause;
+        if (!prCause) {
+          if (pr.kind === 'ring_orb') prCause = 'vortex';
+          else if (pr.kind === 'debris') prCause = 'roll';
+          else if (pr.kind === 'floor_spark' || pr.kind === 'prism_shard') prCause = 'laser';
+          else prCause = 'barrage';
+        }
+        hurtPlayer(prCause);
         return;
       } else if (prDist <= prHitR + 28) {
         tryGraze(pBox.cx, pBox.cy);
@@ -2128,8 +2176,31 @@
       if (!po || po.parried || po.harmless) continue;
       var poDist = hypot(pBox.cx - po.x, pBox.cy - po.y);
       if (poDist <= pBox.r + (po.r || 16) * 0.82) {
-        hurtPlayer('barrage');
+        hurtPlayer(po.cause || 'barrage');
         return;
+      }
+    }
+
+    // 6. Active Floor Geysers (METEOR_SLAM P2/P3 & GRAVITY_PRESSURE_COMBO)
+    if (Array.isArray(state.geysers) && state.geysers.length > 0) {
+      var C = getConst();
+      for (i = 0; i < state.geysers.length; i++) {
+        var g = state.geysers[i];
+        if (!g) continue;
+        var gActive = (g.timer >= g.warnDur && g.timer < g.warnDur + g.activeDur && (g.curH || 0) > 16);
+        if (!gActive) continue;
+        var gHalfW = (g.w || 64) * 0.36;
+        var gFloorY = (typeof g.y === 'number') ? g.y : C.GROUND_Y;
+        var gTopY = gFloorY - g.curH;
+        var gxClosest = clamp(pBox.cx, g.x - gHalfW, g.x + gHalfW);
+        var gyClosest = clamp(pBox.cy, gTopY, gFloorY);
+        var gDist = hypot(pBox.cx - gxClosest, pBox.cy - gyClosest);
+        if (gDist <= pBox.r) {
+          hurtPlayer(g.cause || 'geyser');
+          return;
+        } else if (gDist <= pBox.r + 28) {
+          tryGraze(pBox.cx, pBox.cy);
+        }
       }
     }
 

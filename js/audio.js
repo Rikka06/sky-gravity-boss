@@ -113,6 +113,7 @@
   var lastPeashootMs = 0;
   var lastHitBossMs = 0;
   var lastGrazeMs = 0;
+  var lastScorchMs = 0;
 
   function buildNoiseBuffer(audioCtx) {
     var length = Math.floor(audioCtx.sampleRate * 1.5);
@@ -1230,6 +1231,291 @@
           vol: 0.095,
           attack: 0.003
         });
+      } catch (_) {}
+    },
+
+    vortexCharge: function () {
+      if (!canPlaySfx()) return;
+      try {
+        var t = ctx.currentTime;
+        var dur = 0.85;
+        // Swirling 1930s sci-fi cartoon gravity inhale with vibrato spiral
+        var osc = ctx.createOscillator();
+        var lfo = ctx.createOscillator();
+        var lfoGain = ctx.createGain();
+        var filter = ctx.createBiquadFilter();
+        var gain = ctx.createGain();
+
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(165, t);
+        osc.frequency.exponentialRampToValueAtTime(440, t + dur);
+
+        lfo.type = 'sine';
+        lfo.frequency.setValueAtTime(8, t);
+        lfo.frequency.exponentialRampToValueAtTime(18, t + dur);
+        lfoGain.gain.setValueAtTime(24, t);
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(320, t);
+        filter.frequency.exponentialRampToValueAtTime(1650, t + dur);
+        filter.Q.setValueAtTime(2.4, t);
+
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(0.22, t + 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(sfxGain);
+
+        osc.start(t);
+        lfo.start(t);
+        osc.stop(t + dur + 0.02);
+        lfo.stop(t + dur + 0.02);
+
+        playOsc(sfxGain, {
+          start: t,
+          dur: dur * 0.9,
+          type: 'sine',
+          freq: 66,
+          slideTo: 122,
+          vol: 0.22,
+          attack: 0.10
+        });
+        playNoise(sfxGain, {
+          start: t,
+          dur: dur,
+          vol: 0.14,
+          attack: 0.12,
+          filterType: 'bandpass',
+          filterFreq: 240,
+          filterEndFreq: 1500,
+          filterQ: 1.8
+        });
+      } catch (_) {}
+    },
+
+    ringBurst: function () {
+      if (!canPlaySfx()) return;
+      try {
+        var t = ctx.currentTime;
+        // Explosive radial star-ring pop + dazzling vintage brass burst
+        playOsc(sfxGain, {
+          start: t,
+          dur: 0.24,
+          type: 'sine',
+          freq: 175,
+          slideTo: 42,
+          vol: 0.34,
+          attack: 0.003
+        });
+        playBrassChord(sfxGain, [69, 73, 76, 81], t, 0.30, 0.26, 950, 2600);
+        playNoise(sfxGain, {
+          start: t,
+          dur: 0.26,
+          vol: 0.20,
+          filterType: 'bandpass',
+          filterFreq: 3200,
+          filterEndFreq: 720,
+          filterQ: 1.2
+        });
+        var stars = [1046.5, 1318.51, 1567.98];
+        for (var i = 0; i < stars.length; i++) {
+          playOsc(sfxGain, {
+            start: t + 0.02 + i * 0.028,
+            dur: 0.17,
+            type: 'sine',
+            freq: stars[i],
+            vol: 0.12,
+            attack: 0.003
+          });
+        }
+      } catch (_) {}
+    },
+
+    geyser: function () {
+      if (!canPlaySfx()) return;
+      try {
+        var t = ctx.currentTime;
+        // Floor crack pop + towering roaring energy column
+        playOsc(sfxGain, {
+          start: t,
+          dur: 0.14,
+          type: 'sine',
+          freq: 140,
+          slideTo: 52,
+          vol: 0.28,
+          attack: 0.003
+        });
+        playOsc(sfxGain, {
+          start: t + 0.015,
+          dur: 0.34,
+          type: 'sawtooth',
+          freq: 185,
+          slideTo: 540,
+          vol: 0.16,
+          attack: 0.012,
+          filterType: 'bandpass',
+          filterFreq: 680,
+          filterEndFreq: 2100,
+          filterQ: 1.6
+        });
+        playNoise(sfxGain, {
+          start: t,
+          dur: 0.38,
+          vol: 0.24,
+          attack: 0.015,
+          filterType: 'bandpass',
+          filterFreq: 420,
+          filterEndFreq: 2200,
+          filterQ: 1.1
+        });
+      } catch (_) {}
+    },
+
+    boingHop: function () {
+      if (!canPlaySfx()) return;
+      try {
+        var t = ctx.currentTime;
+        // Classic oversized rubber-hose Goopy Le Grande spring hop
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(148, t);
+        osc.frequency.exponentialRampToValueAtTime(480, t + 0.075);
+        osc.frequency.exponentialRampToValueAtTime(310, t + 0.135);
+        osc.frequency.exponentialRampToValueAtTime(610, t + 0.22);
+        osc.frequency.exponentialRampToValueAtTime(490, t + 0.26);
+
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(0.24, t + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.27);
+
+        osc.connect(gain);
+        gain.connect(sfxGain);
+        osc.start(t);
+        osc.stop(t + 0.29);
+
+        playOsc(sfxGain, {
+          start: t,
+          dur: 0.16,
+          type: 'sine',
+          freq: 296,
+          slideTo: 760,
+          vol: 0.11,
+          attack: 0.004
+        });
+      } catch (_) {}
+    },
+
+    laserScorch: function () {
+      if (!canPlaySfx()) return;
+      var tMs = nowMs();
+      if (tMs - lastScorchMs < 95) return;
+      lastScorchMs = tMs;
+
+      try {
+        var t = ctx.currentTime;
+        var jitter = 0.92 + Math.random() * 0.16;
+        // Sizzling wooden-stage beam burn crackle
+        playNoise(sfxGain, {
+          start: t,
+          dur: 0.11,
+          vol: 0.14,
+          attack: 0.004,
+          filterType: 'bandpass',
+          filterFreq: 3100 * jitter,
+          filterEndFreq: 5200 * jitter,
+          filterQ: 2.0
+        });
+        playOsc(sfxGain, {
+          start: t,
+          dur: 0.075,
+          type: 'sawtooth',
+          freq: 940 * jitter,
+          slideTo: 380 * jitter,
+          vol: 0.065,
+          attack: 0.003,
+          filterType: 'highpass',
+          filterFreq: 1200
+        });
+      } catch (_) {}
+    },
+
+    pinballCrash: function () {
+      if (!canPlaySfx()) return;
+      try {
+        var t = ctx.currentTime;
+        // Heavy wall dent slam + vintage pinball bumper double-chime + debris crunch
+        playOsc(sfxGain, {
+          start: t,
+          dur: 0.22,
+          type: 'sine',
+          freq: 148,
+          slideTo: 36,
+          vol: 0.34,
+          attack: 0.003
+        });
+        playNoise(sfxGain, {
+          start: t,
+          dur: 0.22,
+          vol: 0.22,
+          filterType: 'bandpass',
+          filterFreq: 1650,
+          filterEndFreq: 340,
+          filterQ: 1.0
+        });
+        playOsc(sfxGain, {
+          start: t + 0.015,
+          dur: 0.24,
+          type: 'triangle',
+          freq: 1046.5,
+          vol: 0.19,
+          attack: 0.002
+        });
+        playOsc(sfxGain, {
+          start: t + 0.065,
+          dur: 0.28,
+          type: 'sine',
+          freq: 1567.98,
+          vol: 0.17,
+          attack: 0.002
+        });
+      } catch (_) {}
+    },
+
+    feintWhoosh: function () {
+      if (!canPlaySfx()) return;
+      try {
+        var t = ctx.currentTime;
+        // Crisp directional cartoon air-whip + swift whistle flick
+        playNoise(sfxGain, {
+          start: t,
+          dur: 0.18,
+          vol: 0.20,
+          attack: 0.01,
+          filterType: 'bandpass',
+          filterFreq: 520,
+          filterEndFreq: 2100,
+          filterQ: 1.5
+        });
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(420, t);
+        osc.frequency.exponentialRampToValueAtTime(920, t + 0.07);
+        osc.frequency.exponentialRampToValueAtTime(300, t + 0.17);
+
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(0.14, t + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+
+        osc.connect(gain);
+        gain.connect(sfxGain);
+        osc.start(t);
+        osc.stop(t + 0.20);
       } catch (_) {}
     },
 
