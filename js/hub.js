@@ -68,6 +68,22 @@
     };
   }
 
+  function isExternalGame(game) {
+    return /^https?:\/\//i.test(game.path);
+  }
+
+  // External standalone sites get the lobby nickname so leaderboard names match.
+  function gameHref(game) {
+    if (!isExternalGame(game)) return game.path;
+    const sep = game.path.indexOf('?') >= 0 ? '&' : '?';
+    return game.path + sep + 'from=inkblox&nick=' + encodeURIComponent(profile.nickname);
+  }
+
+  function gameRouteText(game) {
+    if (isExternalGame(game)) return game.path.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+    return '/' + game.path.replace(/index\.html$/, '');
+  }
+
   function buildThumbArtwork(game) {
     if (game.thumbType === 'boss') {
       return '<img src="games/sky-gravity-boss/assets/bg_stage_p1.webp" alt="' + game.title + '" />';
@@ -142,13 +158,13 @@
   function renderExperienceTile(g) {
     const counts = getRealGameCounts(g.id);
     const best = profile.bestScores[g.id] || 0;
-    const routeText = '/' + g.path.replace(/index\.html$/, '');
+    const routeText = gameRouteText(g);
     return (
       '<article class="rbx-tile" data-open-exp="' + g.id + '">' +
         '<div class="tile-thumb-wrap">' +
           buildThumbArtwork(g) +
           '<span class="tile-badge">' + g.badge + '</span>' +
-          '<a class="tile-quick-play" href="' + g.path + '" title="直接开始游玩" aria-label="开始游玩 ' + g.title + '">' +
+          '<a class="tile-quick-play" href="' + gameHref(g) + '" title="直接开始游玩" aria-label="开始游玩 ' + g.title + '">' +
             '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>' +
           '</a>' +
         '</div>' +
@@ -357,8 +373,8 @@
     if (dom.expLikes) dom.expLikes.textContent = String(counts.likes);
     if (dom.expPlays) dom.expPlays.textContent = String(counts.plays);
     if (dom.expBest) dom.expBest.textContent = String(profile.bestScores[g.id] || 0);
-    if (dom.expUrlLine) dom.expUrlLine.textContent = '独立链接：/' + g.path.replace(/index\.html$/, '');
-    if (dom.expPlayLink) dom.expPlayLink.href = g.path;
+    if (dom.expUrlLine) dom.expUrlLine.textContent = (isExternalGame(g) ? '独立站点：' : '独立链接：') + gameRouteText(g);
+    if (dom.expPlayLink) dom.expPlayLink.href = gameHref(g);
     if (dom.expDesc) dom.expDesc.textContent = g.desc;
     if (dom.btnLikeGame) dom.btnLikeGame.classList.toggle('active', liked);
     if (dom.btnFavGame) dom.btnFavGame.classList.toggle('active', faved);
@@ -522,6 +538,25 @@
     }
   }
 
+  // Runs finished on standalone game origins come back as ?sync=<base64url JSON>.
+  function importSyncedResults() {
+    let params;
+    try { params = new URLSearchParams(window.location.search); } catch (_) { return; }
+    const raw = params.get('sync');
+    if (!raw) return;
+    try {
+      const b64 = raw.replace(/-/g, '+').replace(/_/g, '/');
+      const entries = JSON.parse(atob(b64 + '==='.slice((b64.length + 3) % 4)));
+      SDK.importExternalResults(entries);
+    } catch (_) {}
+    params.delete('sync');
+    const qs = params.toString();
+    try {
+      history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : '') + window.location.hash);
+    } catch (_) {}
+  }
+
+  importSyncedResults();
   window.addEventListener('pageshow', () => { renderAll(); syncRemoteStats(); });
   window.addEventListener('focus', () => { renderAll(); syncRemoteStats(); });
   renderAll();

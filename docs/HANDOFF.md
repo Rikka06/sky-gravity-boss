@@ -18,7 +18,10 @@
   - `games/obby-tower/index.html`
   - `games/neon-dodge/index.html`
   - `games/parry-rush/index.html`
-  - `games/granny-escape/` (`index.html`, `Build/manifest.json`, `Build/Granny-WebGL-Build.{loader.js,framework.js.unityweb,wasm.unityweb,data.unityweb.part0..5}`, `StreamingAssets/`): Unity 2021.3 WebGL build split into `<= 20 MiB` chunks (`<= 25 MiB` Cloudflare Pages limit), streamed & reassembled into an in-memory `Blob` URL before `createUnityInstance`, wired to `window.HUB_SDK` (`granny-escape`).
+- **External Standalone Game**: Granny Escape (`granny-escape`) lives in its own Cloudflare Pages project at `https://granny-escape.pages.dev/` (source: `C:\Users\XIANZ\Downloads\Granny-Standalone-Site\`, repackage + redeploy with `update_from_build.py`). It is not stored in this repo.
+  - `js/hub-data.js` sets its `path` to the absolute URL; `js/hub.js` (`isExternalGame`, `gameHref`, `gameRouteText`) links to it directly and appends `?from=inkblox&nick=<nickname>`.
+  - `js/hub-sdk.js` honors `window.HUB_API_BASE` so the game origin posts plays/scores to this hub's KV APIs (CORS `*`).
+  - Runs finished on the game origin come back via `?sync=<base64url JSON>`; `HUB_SDK.importExternalResults` dedupes by run id (`profile.importedResultIds`) and updates only the local profile.
 - **Backend API**: `functions/api/stats.js`, `functions/api/leaderboard.js`, `wrangler.toml` (`HUB_KV` id `822aa326f6554878946521f6b9db7af8`).
 
 ## BOSS Sprite Frame Index Map (`games/sky-gravity-boss/assets/boss_sheet.webp`)

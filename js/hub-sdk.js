@@ -2,6 +2,12 @@
   const DATA = window.HUB_DATA;
   if (!DATA) return;
 
+  // Optional absolute API origin so standalone game sites on other origins
+  // (e.g. https://granny-escape.pages.dev) still report to the hub KV APIs.
+  const API_BASE = typeof window.HUB_API_BASE === 'string'
+    ? window.HUB_API_BASE.replace(/\/+$/, '')
+    : '';
+
   let toastQueue = [];
   let toastBusy = false;
   let toastEl = null;
@@ -24,7 +30,8 @@
         pants: '#334155',
         hat: 'cap'
       },
-      localLb: []
+      localLb: [],
+      importedResultIds: []
     };
   }
 
@@ -45,7 +52,8 @@
         likedGames: Array.isArray(parsed.likedGames) ? parsed.likedGames : [],
         favoriteGames: Array.isArray(parsed.favoriteGames) ? parsed.favoriteGames : [],
         avatar: parsed.avatar && typeof parsed.avatar === 'object' ? { ...def.avatar, ...parsed.avatar } : def.avatar,
-        localLb: Array.isArray(parsed.localLb) ? parsed.localLb : []
+        localLb: Array.isArray(parsed.localLb) ? parsed.localLb : [],
+        importedResultIds: Array.isArray(parsed.importedResultIds) ? parsed.importedResultIds : []
       };
     } catch (_) {
       return defaultProfile();
@@ -168,7 +176,7 @@
     saveProfile(profile);
 
     try {
-      await fetch('/api/leaderboard', {
+      await fetch(API_BASE + '/api/leaderboard', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(entry)
@@ -178,7 +186,7 @@
 
   async function fetchStats() {
     try {
-      const res = await fetch('/api/stats', { cache: 'no-store' });
+      const res = await fetch(API_BASE + '/api/stats', { cache: 'no-store' });
       const data = await res.json();
       if (data && data.ok && data.stats) return { online: true, stats: data.stats };
     } catch (_) {}
@@ -187,7 +195,7 @@
 
   async function sendStatAction(gameId, action) {
     try {
-      const res = await fetch('/api/stats', {
+      const res = await fetch(API_BASE + '/api/stats', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ gameId, action })
@@ -201,7 +209,7 @@
   async function fetchLeaderboard(gameId) {
     const profile = loadProfile();
     try {
-      const res = await fetch('/api/leaderboard?gameId=' + encodeURIComponent(gameId), { cache: 'no-store' });
+      const res = await fetch(API_BASE + '/api/leaderboard?gameId=' + encodeURIComponent(gameId), { cache: 'no-store' });
       const data = await res.json();
       if (data && data.ok && Array.isArray(data.entries)) {
         return { online: true, entries: data.entries };
@@ -214,12 +222,8 @@
     return { online: false, entries: local };
   }
 
-  function reportResult(gameId, event, payload) {
-    const game = DATA.GAMES.find(g => g.id === gameId);
-    if (!game) return null;
-
-    const profile = loadProfile();
-    const prevRankId = getRankInfo(profile.xp).current.id;
+  // Applies one finished run to the local profile (XP, coins, best score, badges).
+  function applyResultToProfile(profile, game, event, payload) {
     profile.playedGames = [game.id, ...profile.playedGames.filter(id => id !== game.id)];
 
     const data = payload || {};
@@ -267,6 +271,16 @@
     const earnedCoins = Math.max(10, Math.round(earnedXp * 0.6));
     profile.xp += earnedXp;
     profile.coins += earnedCoins;
+    return { earnedXp, earnedCoins, score };
+  }
+
+  function reportResult(gameId, event, payload) {
+    const game = DATA.GAMES.find(g => g.id === gameId);
+    if (!game) return null;
+
+    const profile = loadProfile();
+    const prevRankId = getRankInfo(profile.xp).current.id;
+    const { earnedXp, earnedCoins, score } = applyResultToProfile(profile, game, event, payload);
     evaluateProgression(profile, prevRankId);
     saveProfile(profile);
 
@@ -274,6 +288,34 @@
     sendStatAction(game.id, 'play');
     pushToast('体验结算 · +' + earnedXp + ' XP / +' + earnedCoins + ' 墨水币', game.title + ' 得分 ' + score);
     return { earnedXp, earnedCoins, score, profile, rankInfo: getRankInfo(profile.xp) };
+  }
+
+  // Imports runs finished on a standalone game origin (localStorage is per-origin).
+  // Stats and leaderboard were already sent by the game site, so only the local
+  // profile is updated here. Each run id is applied at most once.
+  function importExternalResults(entries) {
+    if (!Array.isArray(entries) || entries.length === 0) return 0;
+    const profile = loadProfile();
+    const prevRankId = getRankInfo(profile.xp).current.id;
+    let imported = 0;
+    let totalXp = 0;
+    for (const item of entries.slice(0, 30)) {
+      if (!item || typeof item !== 'object') continue;
+      const id = typeof item.id === 'string' ? item.id.slice(0, 40) : '';
+      const game = DATA.GAMES.find(g => g.id === item.gameId);
+      if (!id || !game || profile.importedResultIds.includes(id)) continue;
+      const event = item.event === 'win' ? 'win' : 'lose';
+      const res = applyResultToProfile(profile, game, event, item.payload || {});
+      profile.importedResultIds.push(id);
+      totalXp += res.earnedXp;
+      imported++;
+    }
+    if (imported === 0) return 0;
+    profile.importedResultIds = profile.importedResultIds.slice(-200);
+    evaluateProgression(profile, prevRankId);
+    saveProfile(profile);
+    pushToast('战绩已同步 · +' + totalXp + ' XP', '已从独立游戏站点同步 ' + imported + ' 局战绩');
+    return imported;
   }
 
   function renderAvatarSvg(avatar, size = 72) {
@@ -310,6 +352,7 @@
     getRankInfo,
     pushToast,
     reportResult,
+    importExternalResults,
     fetchLeaderboard,
     fetchStats,
     sendStatAction,

@@ -51,7 +51,7 @@ window.HUB_DATA = {
       creator: 'InkwellStudio',
       genre: '恐怖逃生',
       badge: '3D WebGL',
-      path: 'games/granny-escape/index.html',
+      path: 'https://granny-escape.pages.dev/',
       accent: '#b91c1c',
       thumbType: 'granny',
       desc: '经典 3D 第一人称潜行逃生体验！在五天内搜集线索与关键道具、解开古宅机关、躲避恐怖奶奶巡逻并成功逃离。支持键鼠与移动端触控。'
