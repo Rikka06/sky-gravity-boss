@@ -250,6 +250,18 @@
       earnedXp = Math.max(35, Math.min(260, Math.round(score / 8)));
       if ((Number(data.maxCombo) || 0) >= 10) unlockAchievement(profile, 'parry_combo_10');
       if (score >= 1500) unlockAchievement(profile, 'parry_rush_1500');
+    } else if (game.id === 'granny-escape') {
+      const won = event === 'win' || Number(data.escaped) === 1;
+      const diff = Number(data.difficulty) || 0;
+      const days = Math.max(1, Number(data.daysUsed) || 1);
+      if (won) {
+        earnedXp = diff === 3 ? 280 : (diff === 2 ? 220 : (diff === 0 ? 170 : 120));
+        unlockAchievement(profile, 'granny_escape');
+        if (days <= 2) unlockAchievement(profile, 'granny_speedrun');
+        if (diff === 2 || diff === 3) unlockAchievement(profile, 'granny_hardcore');
+      } else {
+        earnedXp = Math.max(40, Math.min(110, 35 + days * 15));
+      }
     }
 
     const earnedCoins = Math.max(10, Math.round(earnedXp * 0.6));

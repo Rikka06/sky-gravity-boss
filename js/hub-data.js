@@ -44,6 +44,17 @@ window.HUB_DATA = {
       accent: '#ff5ea8',
       thumbType: 'parry',
       desc: '看准粉色与金色能量球进入招架圈的瞬间果断出手，避开红色尖刺炸弹，冲击极限连击倍率。'
+    },
+    {
+      id: 'granny-escape',
+      title: '恐怖奶奶：古宅逃生',
+      creator: 'InkwellStudio',
+      genre: '恐怖逃生',
+      badge: '3D WebGL',
+      path: 'games/granny-escape/index.html',
+      accent: '#b91c1c',
+      thumbType: 'granny',
+      desc: '经典 3D 第一人称潜行逃生体验！在五天内搜集线索与关键道具、解开古宅机关、躲避恐怖奶奶巡逻并成功逃离。支持键鼠与移动端触控。'
     }
   ],
   RANKS: [
@@ -57,7 +68,7 @@ window.HUB_DATA = {
   ],
   ACHIEVEMENTS: [
     { id: 'first_play', gameId: 'all', title: '初入大厅', desc: '完成任意 1 局独立游戏体验', xp: 60 },
-    { id: 'all_four', gameId: 'all', title: '全能玩家', desc: '玩遍大厅全部 4 款独立游戏', xp: 200 },
+    { id: 'all_four', gameId: 'all', title: '全能玩家', desc: '玩遍大厅全部 5 款独立游戏', xp: 200 },
     { id: 'boss_clear', gameId: 'sky-gravity-boss', title: '重力征服者', desc: '击败《天降重力霸主》任意难度', xp: 280 },
     { id: 'boss_s_rank', gameId: 'sky-gravity-boss', title: 'S 级传说', desc: '标准难度以 S 级评价通关霸主', xp: 450 },
     { id: 'boss_parry_3', gameId: 'sky-gravity-boss', title: '粉光捕手', desc: '单局《天降重力霸主》招架至少 3 次', xp: 160 },
@@ -67,6 +78,9 @@ window.HUB_DATA = {
     { id: 'neon_1500', gameId: 'neon-dodge', title: '光束幽灵', desc: '《霓虹弹幕生存》单局达到 1500 分', xp: 320 },
     { id: 'parry_combo_10', gameId: 'parry-rush', title: '节奏大师', desc: '《粉色招架狂潮》达成 10 连击', xp: 160 },
     { id: 'parry_rush_1500', gameId: 'parry-rush', title: '粉红狂潮', desc: '《粉色招架狂潮》单局达到 1500 分', xp: 320 },
+    { id: 'granny_escape', gameId: 'granny-escape', title: '逃出生天', desc: '在《恐怖奶奶：古宅逃生》中成功逃离古宅', xp: 260 },
+    { id: 'granny_speedrun', gameId: 'granny-escape', title: '极速潜行', desc: '在 2 天以内完成《恐怖奶奶：古宅逃生》逃脱', xp: 360 },
+    { id: 'granny_hardcore', gameId: 'granny-escape', title: '噩梦幸存者', desc: '在困难或极限难度下通关《恐怖奶奶：古宅逃生》', xp: 450 },
     { id: 'rank_gold', gameId: 'all', title: '黄金荣耀', desc: '大厅段位晋升至黄金挑战者', xp: 180 },
     { id: 'rank_diamond', gameId: 'all', title: '璀璨钻石', desc: '大厅段位晋升至钻石战神', xp: 280 },
     { id: 'xp_5000', gameId: 'all', title: '体验收藏家', desc: '大厅总经验累计达到 5000 XP', xp: 400 }

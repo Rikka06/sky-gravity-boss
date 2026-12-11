@@ -1,6 +1,6 @@
 # INKBLOX / Sky Arcade Hub
 
-Light-themed Roblox-inspired HTML5 game lobby hosting 4 standalone isolated experiences under `games/`, plus shared Rank (7 tiers), Achievement (14 badges), Avatar customization, and Cloudflare Pages KV Leaderboard & Stats APIs.
+Light-themed Roblox-inspired HTML5 game lobby hosting 5 standalone isolated experiences under `games/`, plus shared Rank (7 tiers), Achievement (17 badges), Avatar customization, and Cloudflare Pages KV Leaderboard & Stats APIs.
 
 ## Isolated Experiences (`games/`)
 
@@ -8,6 +8,7 @@ Light-themed Roblox-inspired HTML5 game lobby hosting 4 standalone isolated expe
 - `games/obby-tower/`: **Inkwell Obby Tower** (`Obby` vertical platformer climbing checkpoints and dodging lava blocks).
 - `games/neon-dodge/`: **Neon Barrage Survival** (arcade laser/bullet-hell survival with phase dash and energy cores).
 - `games/parry-rush/`: **Pink Parry Rush** (timing-based parry combo challenge).
+- `games/granny-escape/`: **Granny Escape** (Unity 2021.3 WebGL 3D first-person stealth horror escape with custom rigged character model, desktop mouse/keyboard + mobile virtual touch controls, `HUB_SDK` bridge, and automatic `<= 20 MiB` chunked-Blob loader for Cloudflare Pages `25 MiB` per-file compliance).
 
 Each game runs on its own standalone URL (`games/<id>/index.html`) with an independent Canvas loop, zero iframe embedding, and back-links to the lobby (`../../index.html`).
 

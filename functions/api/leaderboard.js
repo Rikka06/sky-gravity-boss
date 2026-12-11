@@ -3,7 +3,8 @@ const ALLOWED_GAMES = new Set([
   'sky-gravity-boss',
   'obby-tower',
   'neon-dodge',
-  'parry-rush'
+  'parry-rush',
+  'granny-escape'
 ]);
 
 const CORS_HEADERS = {

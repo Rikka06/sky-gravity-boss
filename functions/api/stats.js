@@ -1,4 +1,4 @@
-const VALID_GAMES = ['sky-gravity-boss', 'obby-tower', 'neon-dodge', 'parry-rush'];
+const VALID_GAMES = ['sky-gravity-boss', 'obby-tower', 'neon-dodge', 'parry-rush', 'granny-escape'];
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
