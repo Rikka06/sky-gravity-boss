@@ -11,9 +11,18 @@
     return {
       nickname: '玩家' + num,
       xp: 0,
+      coins: 100,
       unlocked: [],
       bestScores: {},
       playedGames: [],
+      likedGames: [],
+      favoriteGames: [],
+      avatar: {
+        skin: '#fde68a',
+        shirt: '#2563eb',
+        pants: '#334155',
+        hat: 'cap'
+      },
       localLb: []
     };
   }
@@ -23,12 +32,17 @@
       const raw = localStorage.getItem(DATA.STORAGE_KEY);
       if (!raw) return defaultProfile();
       const parsed = JSON.parse(raw);
+      const def = defaultProfile();
       return {
-        ...defaultProfile(),
+        ...def,
         ...parsed,
+        coins: Number.isFinite(Number(parsed.coins)) ? Number(parsed.coins) : def.coins,
         unlocked: Array.isArray(parsed.unlocked) ? parsed.unlocked : [],
         bestScores: parsed.bestScores && typeof parsed.bestScores === 'object' ? parsed.bestScores : {},
         playedGames: Array.isArray(parsed.playedGames) ? parsed.playedGames : [],
+        likedGames: Array.isArray(parsed.likedGames) ? parsed.likedGames : [],
+        favoriteGames: Array.isArray(parsed.favoriteGames) ? parsed.favoriteGames : [],
+        avatar: parsed.avatar && typeof parsed.avatar === 'object' ? { ...def.avatar, ...parsed.avatar } : def.avatar,
         localLb: Array.isArray(parsed.localLb) ? parsed.localLb : []
       };
     } catch (_) {
@@ -68,12 +82,12 @@
     el.id = 'hubSdkToast';
     el.style.cssText =
       'position:fixed;right:14px;bottom:14px;z-index:9999;max-width:min(320px,90vw);' +
-      'padding:11px 14px;border-radius:12px;background:#141c2b;border:1.5px solid #f5b82e;' +
-      'box-shadow:0 10px 28px rgba(0,0,0,0.55);color:#f8fafc;display:none;flex-direction:column;gap:2px;' +
+      'padding:11px 14px;border-radius:10px;background:#232527;border:1.5px solid #00b06f;' +
+      'box-shadow:0 10px 28px rgba(0,0,0,0.55);color:#ffffff;display:none;flex-direction:column;gap:2px;' +
       'font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;pointer-events:none;';
     el.innerHTML =
-      '<strong id="hubSdkToastTitle" style="font-size:13px;color:#f5b82e;"></strong>' +
-      '<span id="hubSdkToastDesc" style="font-size:12px;color:#f8fafc;"></span>';
+      '<strong id="hubSdkToastTitle" style="font-size:13px;color:#00b06f;"></strong>' +
+      '<span id="hubSdkToastDesc" style="font-size:12px;color:#e5e7eb;"></span>';
     document.body.appendChild(el);
     toastEl = el;
     return toastEl;
@@ -96,12 +110,8 @@
     const dEl = el.querySelector('#hubToastDesc, #hubSdkToastDesc');
     if (tEl) tEl.textContent = item.title;
     if (dEl) dEl.textContent = item.desc;
-
-    if (el.id === 'hubToast') {
-      el.classList.remove('hidden');
-    } else {
-      el.style.display = 'flex';
-    }
+    if (el.id === 'hubToast') el.classList.remove('hidden');
+    else el.style.display = 'flex';
     setTimeout(() => {
       if (el.id === 'hubToast') el.classList.add('hidden');
       else el.style.display = 'none';
@@ -115,13 +125,14 @@
     if (!ach) return false;
     profile.unlocked.push(id);
     profile.xp += ach.xp;
-    pushToast('成就解锁 · ' + ach.title, ach.desc + ' (+' + ach.xp + ' XP)');
+    profile.coins += Math.round(ach.xp / 2);
+    pushToast('徽章解锁 · ' + ach.title, ach.desc + ' (+' + ach.xp + ' XP)');
     return true;
   }
 
   function evaluateProgression(profile, prevRankId) {
     if (profile.playedGames.length >= 1) unlockAchievement(profile, 'first_play');
-    if (profile.playedGames.length >= DATA.GAMES.length) unlockAchievement(profile, 'all_three');
+    if (profile.playedGames.length >= DATA.GAMES.length) unlockAchievement(profile, 'all_four');
 
     let changed = true;
     while (changed) {
@@ -185,7 +196,7 @@
 
     const profile = loadProfile();
     const prevRankId = getRankInfo(profile.xp).current.id;
-    if (!profile.playedGames.includes(game.id)) profile.playedGames.push(game.id);
+    profile.playedGames = [game.id, ...profile.playedGames.filter(id => id !== game.id)];
 
     const data = payload || {};
     const score = Math.max(0, Math.round(Number(data.score) || 0));
@@ -197,13 +208,15 @@
       if (event === 'win') {
         earnedXp = data.difficulty === 'regular' ? 220 : 140;
         unlockAchievement(profile, 'boss_clear');
-        if (data.difficulty === 'regular' && data.grade === 'S') {
-          unlockAchievement(profile, 'boss_s_rank');
-        }
+        if (data.difficulty === 'regular' && data.grade === 'S') unlockAchievement(profile, 'boss_s_rank');
       } else {
         earnedXp = 45 + Math.round((Number(data.progress) || 0) * 0.6);
       }
       if ((Number(data.parries) || 0) >= 3) unlockAchievement(profile, 'boss_parry_3');
+    } else if (game.id === 'obby-tower') {
+      earnedXp = Math.max(40, Math.min(240, Math.round(score / 8)));
+      if ((Number(data.stage) || 1) >= 4) unlockAchievement(profile, 'obby_stage_4');
+      if (score >= 1000) unlockAchievement(profile, 'obby_score_1000');
     } else if (game.id === 'neon-dodge') {
       earnedXp = Math.max(35, Math.min(260, Math.round(score / 8)));
       if (score >= 500) unlockAchievement(profile, 'neon_500');
@@ -214,13 +227,43 @@
       if (score >= 1500) unlockAchievement(profile, 'parry_rush_1500');
     }
 
+    const earnedCoins = Math.max(10, Math.round(earnedXp * 0.6));
     profile.xp += earnedXp;
+    profile.coins += earnedCoins;
     evaluateProgression(profile, prevRankId);
     saveProfile(profile);
 
     if (score > 0) submitLeaderboard(profile, game.id, score);
-    pushToast('战绩已记录 · +' + earnedXp + ' XP', game.title + ' 本局得分 ' + score);
-    return { earnedXp, score, profile, rankInfo: getRankInfo(profile.xp) };
+    pushToast('体验结算 · +' + earnedXp + ' XP / +' + earnedCoins + ' 墨水币', game.title + ' 得分 ' + score);
+    return { earnedXp, earnedCoins, score, profile, rankInfo: getRankInfo(profile.xp) };
+  }
+
+  function renderAvatarSvg(avatar, size = 72) {
+    const a = avatar || defaultProfile().avatar;
+    let hatSvg = '';
+    if (a.hat === 'cap') {
+      hatSvg = '<rect x="26" y="10" width="48" height="10" rx="3" fill="#dc2626" stroke="#111214" stroke-width="2"/><rect x="24" y="17" width="60" height="5" rx="2" fill="#991b1b" stroke="#111214" stroke-width="2"/>';
+    } else if (a.hat === 'straw') {
+      hatSvg = '<path d="M58 20 L65 4 L78 2 L79 8 L69 10 L64 20 Z" fill="#f8fafc" stroke="#111214" stroke-width="2"/><line x1="63" y1="12" x2="68" y2="13" stroke="#dc2626" stroke-width="3"/>';
+    } else if (a.hat === 'headphones') {
+      hatSvg = '<path d="M24 38 C24 14, 76 14, 76 38" fill="none" stroke="#38bdf8" stroke-width="5"/><rect x="19" y="28" width="9" height="18" rx="4" fill="#1f2937" stroke="#38bdf8" stroke-width="2"/><rect x="72" y="28" width="9" height="18" rx="4" fill="#1f2937" stroke="#38bdf8" stroke-width="2"/>';
+    } else if (a.hat === 'crown') {
+      hatSvg = '<polygon points="28,20 33,5 44,14 50,3 56,14 67,5 72,20" fill="#facc15" stroke="#111214" stroke-width="2"/>';
+    }
+    return (
+      '<svg viewBox="0 0 100 116" width="' + size + '" height="' + Math.round(size * 1.16) + '" aria-hidden="true">' +
+        '<rect x="28" y="80" width="19" height="30" rx="3" fill="' + a.pants + '" stroke="#111214" stroke-width="2.5"/>' +
+        '<rect x="53" y="80" width="19" height="30" rx="3" fill="' + a.pants + '" stroke="#111214" stroke-width="2.5"/>' +
+        '<rect x="13" y="48" width="14" height="32" rx="4" fill="' + a.skin + '" stroke="#111214" stroke-width="2.5"/>' +
+        '<rect x="73" y="48" width="14" height="32" rx="4" fill="' + a.skin + '" stroke="#111214" stroke-width="2.5"/>' +
+        '<rect x="27" y="46" width="46" height="36" rx="4" fill="' + a.shirt + '" stroke="#111214" stroke-width="2.5"/>' +
+        '<rect x="30" y="18" width="40" height="30" rx="7" fill="' + a.skin + '" stroke="#111214" stroke-width="2.5"/>' +
+        '<circle cx="42" cy="31" r="2.7" fill="#111214"/>' +
+        '<circle cx="58" cy="31" r="2.7" fill="#111214"/>' +
+        '<path d="M43 38 Q50 43 57 38" fill="none" stroke="#111214" stroke-width="2.3" stroke-linecap="round"/>' +
+        hatSvg +
+      '</svg>'
+    );
   }
 
   window.HUB_SDK = {
@@ -229,6 +272,7 @@
     getRankInfo,
     pushToast,
     reportResult,
-    fetchLeaderboard
+    fetchLeaderboard,
+    renderAvatarSvg
   };
 })();

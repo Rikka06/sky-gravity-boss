@@ -1,6 +1,7 @@
 const ALLOWED_GAMES = new Set([
   'all',
   'sky-gravity-boss',
+  'obby-tower',
   'neon-dodge',
   'parry-rush'
 ]);

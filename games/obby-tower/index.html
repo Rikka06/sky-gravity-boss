@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>墨水岛跑酷塔 - Inkwell Obby</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #111214; color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      touch-action: none;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+    .hud {
+      position: fixed; top: 12px; left: 12px; right: 12px;
+      display: flex; justify-content: space-between; align-items: center;
+      pointer-events: none; z-index: 5; gap: 8px;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 10px;
+      padding: 7px 14px; border-radius: 10px;
+      background: rgba(25, 27, 29, 0.9); border: 1px solid #393b3d;
+      font-size: 13px; font-weight: 800;
+    }
+    .pill strong { color: #00b06f; }
+    .back-link {
+      position: fixed; top: 54px; left: 12px; z-index: 6;
+      padding: 6px 12px; border-radius: 8px;
+      background: rgba(25, 27, 29, 0.9); border: 1px solid #393b3d;
+      color: #d1d5db; font-size: 12px; font-weight: 700; text-decoration: none;
+    }
+    .controls {
+      position: fixed; left: 0; right: 0; bottom: 18px;
+      padding: 0 18px; display: flex; justify-content: space-between; align-items: center;
+      pointer-events: none; z-index: 8;
+    }
+    .move-group { display: flex; gap: 14px; pointer-events: auto; }
+    .ctrl-btn {
+      width: 68px; height: 68px; border-radius: 16px;
+      border: 2px solid #4b4e52; background: rgba(35, 37, 39, 0.85);
+      color: #fff; font-size: 15px; font-weight: 900;
+      pointer-events: auto; cursor: pointer; touch-action: none;
+    }
+    .ctrl-btn.jump {
+      width: 78px; height: 78px; border-radius: 50%;
+      border-color: #00b06f; background: rgba(0, 176, 111, 0.25);
+    }
+    .ctrl-btn:active, .ctrl-btn.pressed { transform: scale(0.92); background: rgba(255,255,255,0.22); }
+    .overlay {
+      position: fixed; inset: 0; z-index: 20;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(17, 18, 20, 0.84); padding: 16px;
+    }
+    .overlay.hidden { display: none; }
+    .card {
+      width: min(390px, 92vw); padding: 24px 20px; text-align: center;
+      background: #232527; border: 1px solid #393b3d; border-radius: 14px;
+    }
+    .card h1 { font-size: 22px; margin-bottom: 6px; color: #fff; }
+    .card p { font-size: 13px; color: #bdbebe; line-height: 1.6; margin-bottom: 18px; }
+    .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 18px; }
+    .stat-box { padding: 10px 6px; border-radius: 10px; background: #191b1d; border: 1px solid #393b3d; }
+    .stat-label { font-size: 11px; color: #9ca3af; }
+    .stat-val { font-size: 17px; font-weight: 800; margin-top: 3px; color: #00b06f; }
+    .btn {
+      width: 100%; padding: 13px 20px; border: none; border-radius: 10px;
+      background: #00b06f; color: #fff; font-size: 15px; font-weight: 900; cursor: pointer;
+    }
+    .btn-ghost {
+      display: block; width: 100%; margin-top: 10px; padding: 11px 18px;
+      border-radius: 10px; border: 1px solid #393b3d;
+      background: #191b1d; color: #d1d5db;
+      font-size: 13px; font-weight: 700; text-decoration: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div class="hud">
+    <div class="pill">
+      <span>关卡 <strong id="stageVal">1</strong></span>
+      <span>高度 <strong id="heightVal">0</strong>m</span>
+    </div>
+    <div class="pill">
+      <span>金币 <strong id="coinVal">0</strong></span>
+      <span>得分 <strong id="scoreVal">0</strong></span>
+    </div>
+  </div>
+  <a class="back-link" href="../../index.html">返回大厅</a>
+
+  <div class="controls">
+    <div class="move-group">
+      <button class="ctrl-btn" id="btnLeft" type="button">左</button>
+      <button class="ctrl-btn" id="btnRight" type="button">右</button>
+    </div>
+    <button class="ctrl-btn jump" id="btnJump" type="button">跳跃</button>
+  </div>
+
+  <div class="overlay" id="startOverlay">
+    <div class="card">
+      <h1>墨水岛跑酷塔 Obby</h1>
+      <p>经典方块 Obby 向上跑酷挑战！踩稳彩色方块、避开红色熔岩陷阱方块，不断向上攀登刷新检查点并收集金币。支持左/右/跳或键盘 A/D/Space。</p>
+      <button class="btn" id="btnStart" type="button">开始攀登</button>
+      <a class="btn-ghost" href="../../index.html">返回游戏大厅</a>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="endOverlay">
+    <div class="card">
+      <h1>跑酷结束</h1>
+      <p id="endReason">触发了熔岩陷阱或坠落！</p>
+      <div class="stats-grid">
+        <div class="stat-box"><div class="stat-label">最终得分</div><div class="stat-val" id="resScore">0</div></div>
+        <div class="stat-box"><div class="stat-label">最高关卡</div><div class="stat-val" id="resStage">1</div></div>
+        <div class="stat-box"><div class="stat-label">收集金币</div><div class="stat-val" id="resCoins">0</div></div>
+      </div>
+      <button class="btn" id="btnRetry" type="button">再来一局</button>
+      <a class="btn-ghost" href="../../index.html">返回游戏大厅</a>
+    </div>
+  </div>
+
+  <script src="../../js/hub-data.js"></script>
+  <script src="../../js/hub-sdk.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById('c');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      const stageVal = document.getElementById('stageVal');
+      const heightVal = document.getElementById('heightVal');
+      const coinVal = document.getElementById('coinVal');
+      const scoreVal = document.getElementById('scoreVal');
+      const startOverlay = document.getElementById('startOverlay');
+      const endOverlay = document.getElementById('endOverlay');
+
+      let W = 800, H = 600;
+      function resize() {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        W = window.innerWidth; H = window.innerHeight;
+        canvas.width = Math.floor(W * dpr); canvas.height = Math.floor(H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      const sfxFiles = {
+        jump: '../sky-gravity-boss/assets/audio/sfx_jump.mp3',
+        coin: '../sky-gravity-boss/assets/audio/sfx_chime.mp3',
+        hit: '../sky-gravity-boss/assets/audio/sfx_thud.mp3'
+      };
+      const pools = {};
+      function playClip(k, vol) {
+        try {
+          if (!pools[k]) pools[k] = new Audio(sfxFiles[k]);
+          const a = pools[k].cloneNode();
+          a.volume = vol;
+          a.play().catch(() => {});
+        } catch (_) {}
+      }
+
+      let state = 'START';
+      let player, plats, coins, camY, maxYReached, coinCount, stageNum, score, topGeneratedY;
+      const input = { left: false, right: false };
+      let jumpQueued = false;
+
+      function generateRow(y, idx) {
+        const colors = ['#00b06f', '#38bdf8', '#f5b82e', '#a855f7'];
+        const isCheckpoint = idx > 0 && idx % 6 === 0;
+        const w = isCheckpoint ? Math.min(340, W * 0.72) : (88 + Math.random() * 56);
+        const x = isCheckpoint ? (W - w) / 2 : (24 + Math.random() * Math.max(40, W - w - 48));
+        const moving = !isCheckpoint && idx > 3 && Math.random() < 0.32;
+        plats.push({
+          x, y, w, h: 16,
+          color: isCheckpoint ? '#f5b82e' : colors[idx % colors.length],
+          vx: moving ? ((Math.random() < 0.5 ? -1 : 1) * (55 + Math.min(95, idx * 2))) : 0,
+          checkpoint: isCheckpoint ? Math.floor(idx / 6) + 1 : 0,
+          hit: false
+        });
+        if (!isCheckpoint && idx > 2 && Math.random() < 0.28) {
+          const lx = 24 + Math.random() * Math.max(40, W - 94);
+          plats.push({ x: lx, y: y - 48, w: 54, h: 12, color: '#ef4444', lava: true, vx: 0 });
+        }
+        if (Math.random() < 0.55) {
+          coins.push({ x: x + w / 2, y: y - 24, r: 9, got: false });
+        }
+      }
+
+      function reset() {
+        plats = [];
+        coins = [];
+        const floorW = Math.min(420, W * 0.85);
+        plats.push({ x: (W - floorW) / 2, y: H - 90, w: floorW, h: 20, color: '#00b06f', vx: 0, checkpoint: 1, hit: true });
+        topGeneratedY = H - 90;
+        for (let i = 1; i <= 24; i++) {
+          topGeneratedY -= (86 + Math.random() * 24);
+          generateRow(topGeneratedY, i);
+        }
+        player = { x: W / 2, y: H - 122, w: 26, h: 32, vx: 0, vy: 0, onGround: true, jumps: 2 };
+        camY = 0;
+        maxYReached = player.y;
+        coinCount = 0;
+        stageNum = 1;
+        score = 0;
+        stageVal.textContent = '1';
+        heightVal.textContent = '0';
+        coinVal.textContent = '0';
+        scoreVal.textContent = '0';
+      }
+
+      function finishGame(reason) {
+        state = 'END';
+        document.getElementById('endReason').textContent = reason;
+        document.getElementById('resScore').textContent = String(score);
+        document.getElementById('resStage').textContent = String(stageNum);
+        document.getElementById('resCoins').textContent = String(coinCount);
+        endOverlay.classList.remove('hidden');
+        try {
+          if (window.HUB_SDK && typeof window.HUB_SDK.reportResult === 'function') {
+            window.HUB_SDK.reportResult('obby-tower', 'finish', {
+              score, stage: stageNum, coins: coinCount
+            });
+          }
+        } catch (_) {}
+      }
+
+      function update(dt) {
+        if (state !== 'PLAYING') return;
+        const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+        player.vx += (dir * 320 - player.vx) * Math.min(1, dt * 14);
+        if (jumpQueued && player.jumps > 0) {
+          player.vy = -590;
+          player.jumps--;
+          player.onGround = false;
+          playClip('jump', 0.45);
+        }
+        jumpQueued = false;
+
+        player.vy += 1350 * dt;
+        const prevBottom = player.y + player.h;
+        player.x += player.vx * dt;
+        player.y += player.vy * dt;
+        if (player.x < -player.w) player.x = W;
+        if (player.x > W) player.x = -player.w;
+
+        plats.forEach(p => {
+          if (p.vx) {
+            p.x += p.vx * dt;
+            if (p.x < 12) { p.x = 12; p.vx *= -1; }
+            if (p.x + p.w > W - 12) { p.x = W - 12 - p.w; p.vx *= -1; }
+          }
+          if (p.lava) {
+            if (player.x + player.w > p.x + 3 && player.x < p.x + p.w - 3 &&
+                player.y + player.h > p.y + 2 && player.y < p.y + p.h - 2) {
+              playClip('hit', 0.55);
+              finishGame('踩到了红色熔岩方块！');
+            }
+            return;
+          }
+          const nextBottom = player.y + player.h;
+          if (player.vy >= 0 && prevBottom <= p.y + 8 && nextBottom >= p.y &&
+              player.x + player.w > p.x + 2 && player.x < p.x + p.w - 2) {
+            player.y = p.y - player.h;
+            player.vy = 0;
+            player.onGround = true;
+            player.jumps = 2;
+            if (p.checkpoint && !p.hit) {
+              p.hit = true;
+              stageNum = Math.max(stageNum, p.checkpoint);
+              stageVal.textContent = String(stageNum);
+            }
+          }
+        });
+
+        coins.forEach(c => {
+          if (c.got) return;
+          if (Math.hypot(player.x + player.w / 2 - c.x, player.y + player.h / 2 - c.y) < c.r + 18) {
+            c.got = true;
+            coinCount++;
+            coinVal.textContent = String(coinCount);
+            playClip('coin', 0.45);
+          }
+        });
+
+        if (player.y < maxYReached) maxYReached = player.y;
+        const heightMeters = Math.max(0, Math.floor((H - 122 - maxYReached) / 14));
+        score = heightMeters * 10 + coinCount * 40 + (stageNum - 1) * 120;
+        heightVal.textContent = String(heightMeters);
+        scoreVal.textContent = String(score);
+
+        const targetCam = Math.min(0, player.y - H * 0.48);
+        if (targetCam < camY) camY += (targetCam - camY) * Math.min(1, dt * 8);
+
+        while (topGeneratedY > camY - 400) {
+          topGeneratedY -= (86 + Math.random() * 24);
+          generateRow(topGeneratedY, plats.length);
+        }
+
+        if (player.y - camY > H + 60) {
+          playClip('hit', 0.55);
+          finishGame('从跑酷高塔坠落了！');
+        }
+      }
+
+      function render() {
+        ctx.fillStyle = '#111214';
+        ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+        ctx.lineWidth = 1;
+        const off = ((-camY) % 48);
+        for (let x = 0; x < W; x += 48) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+        for (let y = off; y < H; y += 48) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+        if (!player) return;
+        ctx.save();
+        ctx.translate(0, -camY);
+
+        plats.forEach(p => {
+          if (p.y - camY < -40 || p.y - camY > H + 40) return;
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x, p.y, p.w, p.h);
+          ctx.fillStyle = 'rgba(255,255,255,0.22)';
+          ctx.fillRect(p.x, p.y, p.w, 4);
+        });
+
+        coins.forEach(c => {
+          if (c.got || c.y - camY < -30 || c.y - camY > H + 30) return;
+          ctx.fillStyle = '#f5b82e';
+          ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+        });
+
+        // Blocky Roblox-style character
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(player.x + 3, player.y + 12, player.w - 6, 12);
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(player.x + 4, player.y + 24, 8, 8);
+        ctx.fillRect(player.x + player.w - 12, player.y + 24, 8, 8);
+        ctx.fillStyle = '#fde68a';
+        ctx.fillRect(player.x + 4, player.y, player.w - 8, 13);
+        ctx.fillStyle = '#111214';
+        ctx.fillRect(player.x + 8, player.y + 4, 3, 4);
+        ctx.fillRect(player.x + player.w - 11, player.y + 4, 3, 4);
+
+        ctx.restore();
+      }
+
+      let last = 0;
+      function loop(ts) {
+        if (!last) last = ts;
+        const dt = Math.min(0.05, (ts - last) / 1000);
+        last = ts;
+        update(dt); render();
+        requestAnimationFrame(loop);
+      }
+
+      function bindHold(el, down, up) {
+        el.addEventListener('pointerdown', e => { e.preventDefault(); el.classList.add('pressed'); down(); });
+        const end = e => { e.preventDefault(); el.classList.remove('pressed'); up(); };
+        el.addEventListener('pointerup', end);
+        el.addEventListener('pointercancel', end);
+        el.addEventListener('pointerleave', end);
+      }
+      bindHold(document.getElementById('btnLeft'), () => { input.left = true; }, () => { input.left = false; });
+      bindHold(document.getElementById('btnRight'), () => { input.right = true; }, () => { input.right = false; });
+      bindHold(document.getElementById('btnJump'), () => { jumpQueued = true; }, () => {});
+
+      window.addEventListener('keydown', e => {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = true;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = true;
+        if ((e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') && !e.repeat) {
+          e.preventDefault(); jumpQueued = true;
+        }
+      });
+      window.addEventListener('keyup', e => {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = false;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = false;
+      });
+
+      function startGame() {
+        reset();
+        state = 'PLAYING';
+        startOverlay.classList.add('hidden');
+        endOverlay.classList.add('hidden');
+      }
+      document.getElementById('btnStart').addEventListener('click', startGame);
+      document.getElementById('btnRetry').addEventListener('click', startGame);
+
+      reset();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
