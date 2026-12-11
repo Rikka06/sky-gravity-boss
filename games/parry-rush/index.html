@@ -56,6 +56,18 @@
       background: #ff5ea8; color: #fff; font-size: 15px; font-weight: 900;
       box-shadow: 0 4px 0 #140d0a; cursor: pointer;
     }
+    .btn-ghost {
+      display: block; width: 100%; margin-top: 10px; padding: 11px 18px;
+      border-radius: 999px; border: 2px solid #140d0a;
+      background: #fff8eb; color: #140d0a;
+      font-size: 13px; font-weight: 800; text-decoration: none;
+    }
+    .back-pill {
+      position: fixed; left: 14px; top: 54px; z-index: 6;
+      padding: 6px 12px; border-radius: 999px;
+      background: rgba(24, 14, 30, 0.9); border: 1.5px solid #ff5ea8;
+      color: #ffd6ea; font-size: 11px; font-weight: 800; text-decoration: none;
+    }
     .btn:active { transform: translateY(2px); box-shadow: 0 2px 0 #140d0a; }
   </style>
 </head>
@@ -71,6 +83,7 @@
       <span>最高 <strong id="maxComboVal">0</strong>x</span>
     </div>
   </div>
+  <a class="back-pill" href="../../index.html">返回大厅</a>
   <div class="tap-hint">粉色/金色球进入中心圈时点击屏幕或按空格招架；红色炸弹勿点！</div>
 
   <div class="overlay" id="startOverlay">
@@ -78,6 +91,7 @@
       <h1>粉色招架狂潮</h1>
       <p>当粉色能量球（+100）或金色星球（+250）进入中央招架圈时，立刻点击屏幕或按空格触发连击招架！切勿误点红色尖刺炸弹。</p>
       <button class="btn" id="btnStart" type="button">开始招架挑战</button>
+      <a class="btn-ghost" href="../../index.html">返回游戏大厅</a>
     </div>
   </div>
 
@@ -91,8 +105,12 @@
         <div class="stat-box"><div class="stat-label">成功招架</div><div class="stat-val" id="resParries">0</div></div>
       </div>
       <button class="btn" id="btnRetry" type="button">再来一局</button>
+      <a class="btn-ghost" href="../../index.html">返回游戏大厅</a>
     </div>
   </div>
+
+  <script src="../../js/hub-data.js"></script>
+  <script src="../../js/hub-sdk.js"></script>
 
   <script>
     (() => {
@@ -184,13 +202,10 @@
         document.getElementById('resParries').textContent = String(totalParries);
         endOverlay.classList.remove('hidden');
         try {
-          if (window.parent && window.parent !== window) {
-            window.parent.postMessage({
-              type: 'HUB_EVENT',
-              gameId: 'parry-rush',
-              event: 'finish',
-              data: { score, maxCombo, parries: totalParries, time: Number(elapsed.toFixed(1)) }
-            }, '*');
+          if (window.HUB_SDK && typeof window.HUB_SDK.reportResult === 'function') {
+            window.HUB_SDK.reportResult('parry-rush', 'finish', {
+              score, maxCombo, parries: totalParries, time: Number(elapsed.toFixed(1))
+            });
           }
         } catch (_) {}
       }

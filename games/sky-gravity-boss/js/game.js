@@ -1235,19 +1235,14 @@
     deathAnim.targetPct = pct;
 
     try {
-      if (window.parent && window.parent !== window) {
-        var loseScore = Math.round(pct * 10 + state.stats.parries * 80);
-        window.parent.postMessage({
-          type: 'HUB_EVENT',
-          gameId: 'sky-gravity-boss',
-          event: 'lose',
-          data: {
-            score: loseScore,
-            progress: Math.round(pct),
-            parries: state.stats.parries,
-            time: Number(state.fightTime.toFixed(1))
-          }
-        }, '*');
+      var loseScore = Math.round(pct * 10 + state.stats.parries * 80);
+      if (window.HUB_SDK && typeof window.HUB_SDK.reportResult === 'function') {
+        window.HUB_SDK.reportResult('sky-gravity-boss', 'lose', {
+          score: loseScore,
+          progress: Math.round(pct),
+          parries: state.stats.parries,
+          time: Number(state.fightTime.toFixed(1))
+        });
       }
     } catch (e) {}
 
@@ -1350,21 +1345,16 @@
     saveBestRecord(nextRec);
 
     try {
-      if (window.parent && window.parent !== window) {
-        var hpLeft = state.player ? state.player.hp : 0;
-        var winScore = Math.round(Math.max(300, 3200 - state.fightTime * 18 + state.stats.parries * 160 + hpLeft * 350));
-        window.parent.postMessage({
-          type: 'HUB_EVENT',
-          gameId: 'sky-gravity-boss',
-          event: 'win',
-          data: {
-            score: winScore,
-            time: Number(state.fightTime.toFixed(1)),
-            parries: state.stats.parries,
-            grade: result.grade,
-            difficulty: state.difficultyId
-          }
-        }, '*');
+      var hpLeft = state.player ? state.player.hp : 0;
+      var winScore = Math.round(Math.max(300, 3200 - state.fightTime * 18 + state.stats.parries * 160 + hpLeft * 350));
+      if (window.HUB_SDK && typeof window.HUB_SDK.reportResult === 'function') {
+        window.HUB_SDK.reportResult('sky-gravity-boss', 'win', {
+          score: winScore,
+          time: Number(state.fightTime.toFixed(1)),
+          parries: state.stats.parries,
+          grade: result.grade,
+          difficulty: state.difficultyId
+        });
       }
     } catch (e) {}
 

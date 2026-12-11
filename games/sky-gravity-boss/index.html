@@ -165,7 +165,11 @@
           <div class="start-hero">
             <div class="start-top-bar">
               <div class="card-ribbon">BOSS 契约 · 激战开场</div>
-              <button type="button" class="start-rotate-btn" id="btnStartRotate" aria-label="强制横屏" title="切换强制横屏">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <a href="../../index.html" class="start-rotate-btn" style="text-decoration:none;" aria-label="返回大厅">
+                  <span>返回大厅</span>
+                </a>
+                <button type="button" class="start-rotate-btn" id="btnStartRotate" aria-label="强制横屏" title="切换强制横屏">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
                   <rect x="4" y="3" width="9" height="14" rx="2"></rect>
                   <path d="M18 9v6a4 4 0 0 1-4 4h-3"></path>
@@ -173,6 +177,7 @@
                 </svg>
                 <span>强制横屏</span>
               </button>
+              </div>
             </div>
             <div class="start-header-row">
               <img
@@ -254,6 +259,7 @@
             <button type="button" class="ink-btn ink-btn-danger" id="btnPauseRestart">重新挑战</button>
             <button type="button" class="ink-btn ink-btn-secondary" id="btnPauseTitle">返回标题</button>
           </div>
+          <a href="../../index.html" class="ink-btn ink-btn-secondary" style="text-decoration:none;">返回游戏大厅</a>
         </div>
       </div>
     </div>
@@ -315,6 +321,7 @@
             <span>立刻再战</span>
           </button>
           <button type="button" class="ink-btn ink-btn-secondary" id="btnDeathTitle">返回标题</button>
+          <a href="../../index.html" class="ink-btn ink-btn-secondary" style="text-decoration:none;">返回大厅</a>
         </div>
       </div>
     </div>
@@ -382,6 +389,7 @@
                 <span>再来一局</span>
               </button>
               <button type="button" class="ink-btn ink-btn-secondary" id="btnVictoryTitle">返回标题</button>
+              <a href="../../index.html" class="ink-btn ink-btn-secondary" style="text-decoration:none;">返回大厅</a>
             </div>
           </div>
         </div>
@@ -389,6 +397,8 @@
     </div>
   </div>
 
+  <script src="../../js/hub-data.js"></script>
+  <script src="../../js/hub-sdk.js"></script>
   <script src="js/config.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/boss.js"></script>

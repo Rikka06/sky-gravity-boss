@@ -65,6 +65,18 @@
       background: linear-gradient(135deg, #38bdf8, #0284c7); color: #fff;
       font-size: 15px; font-weight: 800; cursor: pointer;
     }
+    .btn-ghost {
+      display: block; width: 100%; margin-top: 10px; padding: 11px 18px;
+      border-radius: 999px; border: 1.5px solid rgba(255,255,255,0.22);
+      background: rgba(255,255,255,0.06); color: #cbd5e1;
+      font-size: 13px; font-weight: 700; text-decoration: none;
+    }
+    .back-pill {
+      position: fixed; bottom: 22px; left: 16px; z-index: 6;
+      padding: 9px 14px; border-radius: 999px;
+      background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(255,255,255,0.2);
+      color: #e2e8f0; font-size: 12px; font-weight: 700; text-decoration: none;
+    }
     .btn:active { transform: scale(0.97); }
   </style>
 </head>
@@ -80,6 +92,7 @@
       <span>存活 <strong id="timeVal">0.0</strong>s</span>
     </div>
   </div>
+  <a class="back-pill" href="../../index.html">返回大厅</a>
   <button class="dash-btn" id="btnDash" type="button">相位闪</button>
 
   <div class="overlay" id="startOverlay">
@@ -87,6 +100,7 @@
       <h1>霓虹弹幕生存</h1>
       <p>手指在屏幕任意位置拖动即可操控飞船穿梭躲避；点击右下角「相位闪」或按空格/Shift 获得短时间无敌穿过弹幕。拾取金色能量核心加 50 分！</p>
       <button class="btn" id="btnStart" type="button">开始生存挑战</button>
+      <a class="btn-ghost" href="../../index.html">返回游戏大厅</a>
     </div>
   </div>
 
@@ -100,8 +114,12 @@
         <div class="stat-box"><div class="stat-label">能量核心</div><div class="stat-val" id="resCores">0</div></div>
       </div>
       <button class="btn" id="btnRetry" type="button">再来一局</button>
+      <a class="btn-ghost" href="../../index.html">返回游戏大厅</a>
     </div>
   </div>
+
+  <script src="../../js/hub-data.js"></script>
+  <script src="../../js/hub-sdk.js"></script>
 
   <script>
     (() => {
@@ -233,13 +251,10 @@
         resCores.textContent = String(coreCount);
         endOverlay.classList.remove('hidden');
         try {
-          if (window.parent && window.parent !== window) {
-            window.parent.postMessage({
-              type: 'HUB_EVENT',
-              gameId: 'neon-dodge',
-              event: 'finish',
-              data: { score, cores: coreCount, time: Number(elapsed.toFixed(1)) }
-            }, '*');
+          if (window.HUB_SDK && typeof window.HUB_SDK.reportResult === 'function') {
+            window.HUB_SDK.reportResult('neon-dodge', 'finish', {
+              score, cores: coreCount, time: Number(elapsed.toFixed(1))
+            });
           }
         } catch (_) {}
       }

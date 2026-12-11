@@ -216,6 +216,7 @@ body.modal-open {
   color: #0b0f17;
   font-size: 14px;
   font-weight: 900;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -395,9 +396,16 @@ body.modal-open {
 .status-dot {
   font-size: 11px;
   color: #94a3b8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .play-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 9px 18px;
   border: none;
   border-radius: 10px;
@@ -405,6 +413,9 @@ body.modal-open {
   color: #0b0f17;
   font-size: 13px;
   font-weight: 900;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 }
 
@@ -618,82 +629,6 @@ body.modal-open {
 .tier-index { font-size: 10px; font-weight: 800; color: var(--muted); }
 .tier-xp { font-size: 12px; font-weight: 700; color: var(--gold); }
 .rank-tier-card p { font-size: 12px; color: var(--muted); line-height: 1.45; margin-top: 2px; }
-
-/* Sandboxed Game Modal */
-.game-modal {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  background: #070b14;
-  display: flex;
-  flex-direction: column;
-}
-
-.modal-topbar {
-  height: 46px;
-  padding: 0 12px;
-  background: #0d131f;
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-shrink: 0;
-}
-
-.modal-title-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.modal-title-group strong {
-  font-size: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.sandbox-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #4ade80;
-  flex-shrink: 0;
-}
-
-.modal-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.modal-rank-pill {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--gold);
-}
-
-.exit-btn {
-  padding: 6px 12px;
-  border: 1px solid rgba(239, 68, 68, 0.6);
-  border-radius: 8px;
-  background: rgba(239, 68, 68, 0.16);
-  color: #fecaca;
-  font-size: 12px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-#gameFrame {
-  flex: 1;
-  width: 100%;
-  min-height: 0;
-  border: none;
-  background: #070b14;
-}
 
 /* Nickname Modal & Toast */
 .nick-modal {
