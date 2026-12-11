@@ -11,7 +11,7 @@ Light-themed Roblox-inspired HTML5 game lobby hosting 4 standalone isolated expe
 
 ## External Standalone Site
 
-- **恐怖小黄：古宅逃生** (`granny-escape`): `https://granny-escape.pages.dev/`, its own Cloudflare Pages project (`granny-escape`), source in `C:\Users\XIANZ\Downloads\Granny-Standalone-Site\` (not in this repo). Unity 2021.3 WebGL first-person stealth horror escape with a full-bleed canvas, `<= 20 MiB` chunked-Blob loader, and desktop + mobile touch controls.
+- **恐怖小黄：古宅守则** (`granny-escape`): `https://granny-escape.pages.dev/`, its own Cloudflare Pages project (`granny-escape`), source in `C:\Users\XIANZ\Downloads\Granny-Standalone-Site\` (not in this repo). Unity 2021.3 WebGL first-person stealth horror escape with a full-bleed canvas, `<= 20 MiB` chunked-Blob loader, and desktop + mobile touch controls.
   - The lobby card links straight to the external URL (adding `?from=inkblox&nick=<nickname>` so leaderboard names match).
   - The game site loads `js/hub-data.js` + `js/hub-sdk.js` from this hub with `window.HUB_API_BASE = 'https://sky-arcade-hub.pages.dev'`, so plays and scores post to this hub's `/api/stats` and `/api/leaderboard` (CORS `*`).
   - Because `localStorage` is per-origin, finished runs return to the lobby via `?sync=<base64url JSON>` on the game's back button; `HUB_SDK.importExternalResults` applies each run id once to the lobby profile (XP, badges, best score) without re-posting stats.

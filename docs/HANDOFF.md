@@ -18,7 +18,7 @@
   - `games/obby-tower/index.html`
   - `games/neon-dodge/index.html`
   - `games/parry-rush/index.html`
-- **External Standalone Game**: 恐怖小黄：古宅逃生 (`granny-escape`) lives in its own Cloudflare Pages project at `https://granny-escape.pages.dev/` (source: `C:\Users\XIANZ\Downloads\Granny-Standalone-Site\`, repackage + redeploy with `update_from_build.py`). It is not stored in this repo.
+- **External Standalone Game**: 恐怖小黄：古宅守则 (`granny-escape`) lives in its own Cloudflare Pages project at `https://granny-escape.pages.dev/` (source: `C:\Users\XIANZ\Downloads\Granny-Standalone-Site\`, repackage + redeploy with `update_from_build.py`). It is not stored in this repo.
   - `js/hub-data.js` sets its `path` to the absolute URL; `js/hub.js` (`isExternalGame`, `gameHref`, `gameRouteText`) links to it directly and appends `?from=inkblox&nick=<nickname>`.
   - `js/hub-sdk.js` honors `window.HUB_API_BASE` so the game origin posts plays/scores to this hub's KV APIs (CORS `*`).
   - Runs finished on the game origin come back via `?sync=<base64url JSON>`; `HUB_SDK.importExternalResults` dedupes by run id (`profile.importedResultIds`) and updates only the local profile.
