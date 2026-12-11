@@ -36,8 +36,8 @@
     expGenre: document.getElementById('expGenre'),
     expTitle: document.getElementById('expTitle'),
     expCreator: document.getElementById('expCreator'),
-    expRating: document.getElementById('expRating'),
-    expPlaying: document.getElementById('expPlaying'),
+    expLikes: document.getElementById('expLikes'),
+    expPlays: document.getElementById('expPlays'),
     expBest: document.getElementById('expBest'),
     expUrlLine: document.getElementById('expUrlLine'),
     expPlayLink: document.getElementById('expPlayLink'),
@@ -52,10 +52,21 @@
   };
 
   let profile = SDK.loadProfile();
+  let remoteStats = null;
   let activeGenre = 'all';
   let activeLbGame = 'all';
   let searchQuery = '';
   let activeDetailGameId = null;
+
+  function getRealGameCounts(gameId) {
+    const localPlays = (profile.playCounts && profile.playCounts[gameId]) || 0;
+    const localLiked = profile.likedGames.includes(gameId) ? 1 : 0;
+    const srv = remoteStats && remoteStats[gameId];
+    return {
+      plays: srv ? Math.max(srv.plays, localPlays) : localPlays,
+      likes: srv ? Math.max(srv.likes, localLiked) : localLiked
+    };
+  }
 
   function buildThumbArtwork(game) {
     if (game.thumbType === 'boss') {
@@ -101,8 +112,8 @@
   }
 
   function renderExperienceTile(g) {
-    const liked = profile.likedGames.includes(g.id);
-    const ratingVal = Math.min(99, g.rating + (liked ? 1 : 0));
+    const counts = getRealGameCounts(g.id);
+    const best = profile.bestScores[g.id] || 0;
     const routeText = '/' + g.path.replace(/index\.html$/, '');
     return (
       '<article class="rbx-tile" data-open-exp="' + g.id + '">' +
@@ -117,12 +128,13 @@
         '<div class="tile-stats">' +
           '<span class="tile-stat-item">' +
             '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path></svg>' +
-            ratingVal + '%' +
+            counts.likes +
           '</span>' +
           '<span class="tile-stat-item">' +
-            '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle></svg>' +
-            g.playing +
+            '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>' +
+            counts.plays + ' 次' +
           '</span>' +
+          '<span class="tile-stat-item">最高 ' + best + '</span>' +
         '</div>' +
         '<div class="tile-url">' + routeText + '</div>' +
       '</article>'
@@ -308,14 +320,14 @@
 
     const liked = profile.likedGames.includes(g.id);
     const faved = profile.favoriteGames.includes(g.id);
-    const ratingVal = Math.min(99, g.rating + (liked ? 1 : 0));
+    const counts = getRealGameCounts(g.id);
 
     if (dom.expCover) dom.expCover.innerHTML = buildThumbArtwork(g);
     if (dom.expGenre) dom.expGenre.textContent = g.genre;
     if (dom.expTitle) dom.expTitle.textContent = g.title;
     if (dom.expCreator) dom.expCreator.textContent = '@' + g.creator;
-    if (dom.expRating) dom.expRating.textContent = ratingVal + '%';
-    if (dom.expPlaying) dom.expPlaying.textContent = g.playing;
+    if (dom.expLikes) dom.expLikes.textContent = String(counts.likes);
+    if (dom.expPlays) dom.expPlays.textContent = String(counts.plays);
     if (dom.expBest) dom.expBest.textContent = String(profile.bestScores[g.id] || 0);
     if (dom.expUrlLine) dom.expUrlLine.textContent = '独立链接：/' + g.path.replace(/index\.html$/, '');
     if (dom.expPlayLink) dom.expPlayLink.href = g.path;
@@ -415,15 +427,25 @@
   }
 
   if (dom.btnLikeGame) {
-    dom.btnLikeGame.addEventListener('click', () => {
+    dom.btnLikeGame.addEventListener('click', async () => {
       if (!activeDetailGameId) return;
       const idx = profile.likedGames.indexOf(activeDetailGameId);
+      const action = idx >= 0 ? 'unlike' : 'like';
       if (idx >= 0) profile.likedGames.splice(idx, 1);
       else profile.likedGames.push(activeDetailGameId);
       SDK.saveProfile(profile);
       openExperienceModal(activeDetailGameId);
       renderHome();
       renderDiscover();
+      const updated = await SDK.sendStatAction(activeDetailGameId, action);
+      if (updated) {
+        remoteStats = updated;
+        if (!dom.expModal.classList.contains('hidden') && activeDetailGameId) {
+          openExperienceModal(activeDetailGameId);
+        }
+        renderHome();
+        renderDiscover();
+      }
     });
   }
 
@@ -460,8 +482,21 @@
     });
   }
 
-  window.addEventListener('pageshow', renderAll);
-  window.addEventListener('focus', renderAll);
+  async function syncRemoteStats() {
+    const res = await SDK.fetchStats();
+    if (res && res.stats) {
+      remoteStats = res.stats;
+      renderHome();
+      renderDiscover();
+      if (activeDetailGameId && dom.expModal && !dom.expModal.classList.contains('hidden')) {
+        openExperienceModal(activeDetailGameId);
+      }
+    }
+  }
+
+  window.addEventListener('pageshow', () => { renderAll(); syncRemoteStats(); });
+  window.addEventListener('focus', () => { renderAll(); syncRemoteStats(); });
   renderAll();
+  syncRemoteStats();
   window.HUB_APP = { switchTab, openExperienceModal, refreshLeaderboard, getProfile: () => profile };
 })();

@@ -14,6 +14,7 @@
       coins: 100,
       unlocked: [],
       bestScores: {},
+      playCounts: {},
       playedGames: [],
       likedGames: [],
       favoriteGames: [],
@@ -39,6 +40,7 @@
         coins: Number.isFinite(Number(parsed.coins)) ? Number(parsed.coins) : def.coins,
         unlocked: Array.isArray(parsed.unlocked) ? parsed.unlocked : [],
         bestScores: parsed.bestScores && typeof parsed.bestScores === 'object' ? parsed.bestScores : {},
+        playCounts: parsed.playCounts && typeof parsed.playCounts === 'object' ? parsed.playCounts : {},
         playedGames: Array.isArray(parsed.playedGames) ? parsed.playedGames : [],
         likedGames: Array.isArray(parsed.likedGames) ? parsed.likedGames : [],
         favoriteGames: Array.isArray(parsed.favoriteGames) ? parsed.favoriteGames : [],
@@ -174,6 +176,28 @@
     } catch (_) {}
   }
 
+  async function fetchStats() {
+    try {
+      const res = await fetch('/api/stats', { cache: 'no-store' });
+      const data = await res.json();
+      if (data && data.ok && data.stats) return { online: true, stats: data.stats };
+    } catch (_) {}
+    return { online: false, stats: null };
+  }
+
+  async function sendStatAction(gameId, action) {
+    try {
+      const res = await fetch('/api/stats', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ gameId, action })
+      });
+      const data = await res.json();
+      if (data && data.ok && data.stats) return data.stats;
+    } catch (_) {}
+    return null;
+  }
+
   async function fetchLeaderboard(gameId) {
     const profile = loadProfile();
     try {
@@ -202,6 +226,7 @@
     const score = Math.max(0, Math.round(Number(data.score) || 0));
     const prevBest = profile.bestScores[game.id] || 0;
     if (score > prevBest) profile.bestScores[game.id] = score;
+    profile.playCounts[game.id] = (profile.playCounts[game.id] || 0) + 1;
 
     let earnedXp = 40;
     if (game.id === 'sky-gravity-boss') {
@@ -234,6 +259,7 @@
     saveProfile(profile);
 
     if (score > 0) submitLeaderboard(profile, game.id, score);
+    sendStatAction(game.id, 'play');
     pushToast('体验结算 · +' + earnedXp + ' XP / +' + earnedCoins + ' 墨水币', game.title + ' 得分 ' + score);
     return { earnedXp, earnedCoins, score, profile, rankInfo: getRankInfo(profile.xp) };
   }
@@ -273,6 +299,8 @@
     pushToast,
     reportResult,
     fetchLeaderboard,
+    fetchStats,
+    sendStatAction,
     renderAvatarSvg
   };
 })();
