@@ -125,8 +125,8 @@
     if (isGhPages) {
       return [
         relPath,
-        'https://cdn.jsdelivr.net/gh/' + GH_REPO_SLUG + '/' + clean,
-        'https://fastly.jsdelivr.net/gh/' + GH_REPO_SLUG + '/' + clean,
+        'https://cdn.jsdelivr.net/gh/' + GH_REPO_SLUG + '/games/sky-gravity-boss/' + clean,
+        'https://fastly.jsdelivr.net/gh/' + GH_REPO_SLUG + '/games/sky-gravity-boss/' + clean,
         relPath + sep + 'r=3',
         relPath + sep + 'r=4'
       ];

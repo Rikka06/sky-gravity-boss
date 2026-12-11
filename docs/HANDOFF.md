@@ -1,61 +1,31 @@
-# Project Handoff: Sky Gravity Boss
+# Project Handoff: INKBLOX / Sky Arcade Hub
 
 ## Overview
-- Repository: `Rikka06/sky-gravity-boss`
-- Live GitHub Pages: `https://rikka06.github.io/sky-gravity-boss/`
-- Stack: Vanilla static HTML5 Canvas (`1280x720` strict 16:9 logical viewport, `GROUND_Y = 616`) + modular JS (`window.SGB`) + 100% real-recorded acoustic/foley Web Audio sample engine (`assets/audio/*.mp3`, zero electronic synthesis) + mobile-first Cuphead CSS (`css/cuphead.css`).
-- Strict UI & Audio Rules:
-  - **No emojis anywhere** (HTML, Canvas, CSS, JS, README, or docs). Use inline SVG icons, Canvas vector graphics, or WebP assets only.
-  - **Original BOSS Appearance Preserved**: Never modify `assets/boss_sheet.*`, `assets/boss_avatar.webp`, or `assets/frames/*`, and render BOSS sprites/avatars 100% pixel-faithful with zero CSS color/sepia filters or outlines over the BOSS body (only brief transient white damage hit-flash on impact).
-  - **Zero Electronic Synthesis**: All audio in `assets/audio/` must be genuine Public Domain / CC0 real-world acoustic instrument or foley recordings; `js/audio.js` uses `fetch -> decodeAudioData -> AudioBufferSourceNode` with zero oscillators or programmatic waveform synthesis.
+- Live Cloudflare Pages: `https://sky-arcade-hub.pages.dev/`
+- GitHub Repository: `https://github.com/Rikka06/sky-gravity-boss` (`main` branch)
+- Strict Rules:
+  - Zero emojis anywhere in HTML, CSS, JS, Markdown, or docs (inline SVG / Canvas / WebP only).
+  - Never alter `games/sky-gravity-boss/assets/boss_sheet.*`, `boss_avatar.webp`, or `frames/*` (13-frame BOSS appearance preserved pixel-faithful).
+  - Real KV counters only (`GET/POST /api/stats` & `/api/leaderboard`, zero fabricated player/rating numbers).
+  - Zero electronic synthesis in `games/sky-gravity-boss/assets/audio/*.mp3`.
 
-## Modular Architecture
-Scripts load in deterministic order at the bottom of `index.html` and share the `window.SGB` namespace:
-1. `index.html`: Portrait-external / landscape-overlay top Cuphead HUD (`#hpBadge`, 5-card `#cardsMeter`, BOSS HP bar with phase ticks, `.hud-actions` with `#btnAuto` Smart Aim toggle, `#btnRotate` Force-Rotate, `#btnFullscreen`, `#btnMute`, `#btnPause`), strict 16:9 `#stage` (`#gameCanvas`, `#skillToast`), responsive `.touch-deck` (`#joystickZone` / `#joystickBase` / `#joystickKnob` + 3-button `#actionZone` arc `#btnJump`, `#btnDash`, `#btnEx`), and 4 full-viewport overlays (`#startOverlay` with `#preloadBox` / `#preloadBarFill` / `#btnRetryLoad` / `#btnStartRotate` / disabled-until-ready `#btnStart`, `#pauseOverlay`, `#deathOverlay`, `#victoryOverlay`).
-2. `css/cuphead.css`: 1930s parchment/ink theme (`#f6ead4`, `#140d0a`, `#dc2626`, `#f5b82e`, `#38bdf8`, `#ff5ea8`) tuned for mobile 60FPS (0 `backdrop-filter`, 0 animated `box-shadow` keyframes, GPU `transform: scaleX/scaleY` progress & HUD bars); portrait (`390x844`) places `.hud` cleanly ABOVE `.stage` for a 100% unobstructed 16:9 stage; `body.force-landscape` under `@media (orientation: portrait)` rotates `.viewport` 90deg CW into full landscape mode (never double-rotating in physical landscape); landscape (`844x390`) uses a sleek `41px` top HUD and translucent bottom-corner controls leaving `96.7%` open combat space.
-3. `js/config.js`: Exports `SGB.CONST` (viewport, `GROUND_Y`, phase thresholds, 5-card meter constants, palette, and all asset URLs), `SGB.BOSS_ANIMS`, pixel-measured `SGB.BOSS_FRAME_METRICS` (13 objects with `anchorX`, `footY`, `bodyTopY`, `centerY`, `scale`, `wNorm`, `hNorm` normalizing torso mass and flush `GROUND_Y` footing across all states, isolating the sitting body on `stun` frames 11-12 without detached overhead stars), `SGB.DIFFICULTY` (`simple` / `regular`), `SGB.QUOTES` (phase + skill death taunts including `vortex`, `bounce`, `geyser`, `finale`), and `SGB.STORAGE_KEY` (`sgb_cuphead_best_v1`).
-4. `js/audio.js`: Exports `SGB.Audio` — 100% real-recorded acoustic & foley sample engine (`fetch -> decodeAudioData -> AudioBufferSourceNode`, `DynamicsCompressorNode`, zero electronic oscillators/synthesis) with idempotent `preloadAll(onProgress, forceRetry)` (parallel RAM fetch of all 16 MP3s, 8s `AbortController` timeout, 1x automatic retry) and `getPreloadStats()`, first-gesture RAM decode on `init()`, seamless 44s live big-band swing BGM loop (`assets/audio/bgm_jazz.mp3`, smooth Phase 1/2/3 `playbackRate` `1.00 / 1.04 / 1.08`), pause-offset preservation, `visibilitychange` suspend/resume, and 26 rate-limited/polyphonic SFX methods.
-5. `js/boss.js`: Exports `SGB.BossSystem` (`createBoss`, `updateBoss`, `onPhaseChange`, `getBossHurtbox`, `isBossBodyDangerous`) implementing 7 distinct Cuphead skills across 3 phases, 4 telegraph types (`slam`, `roll`, `prism`, `hop_arc`), 6 projectile kinds (`ball`, `star`, `ring_orb`, `debris`, `floor_spark`, `prism_shard`), `state.geysers`, `state.vortex`, `state.floorDecals` (`crack`, `scorch`, `wall_dent`), normalized metric-driven hurtboxes, pink parryables, and full hazard cleanup.
-6. `js/cuphead-hero.js`: Exports `SGB.CupheadHero` (`getMuzzlePos`, `getSuperOrigin`, `drawPlayer`, `drawBullets`, `drawSuperBeam`, `drawDeathGhost`, `drawHitSpark`) implementing the dedicated `~98px` 1930s Fleischer Cuphead hero across 12 poses with 0 `shadowBlur`, 0 per-frame gradients, and zero hot-loop allocations.
-7. `js/renderer.js`: Exports `SGB.Renderer` (`init`, `preloadAll`, `syncResolution`, `getRenderScale`, `render`, `isReady`) with GPU-decoded 6-image preloader (`boss_sheet.png` fallback only on retry error), `{ alpha: false, desynchronized: true }` context, pre-baked stage+scrim+vignette offscreen caches (`bgCacheP1`/`bgCacheRage`), 4-edge proscenium curtain strips (`-61%` overdraw), adaptive `960x540` portrait / `1280x720` landscape backing store, 0 `shadowBlur`, 0 per-frame hot-loop gradients, behind-BOSS phase auras, spring-damped `BOSS_FRAME_METRICS` pixel-faithful BOSS rendering, decals/vortex/geysers/lasers/projectiles, comic starbursts, and delegated Cuphead hero (`~0.39–0.43 ms/frame` Phase 3 JS render).
-8. `js/game.js`: Exports `SGB.Game` and `SGB.getState()` driving the `START -> INTRO -> PLAYING -> PAUSED / DYING -> LOSE / KNOCKOUT -> WIN` state machine, 22/22 full-asset preloader gate (`runPreload` with retry button), `#btnRotate`/`#btnStartRotate` 90deg Force-Rotate with exact CW inverse thumbstick mapping (`dx = rawDy, dy = -rawDx`), diff-throttled GPU `scaleX`/`scaleY` HUD updates, VFX particle caps (`75`/`28`), Smart 8-Way Aim, forgiving mobile Parry + `.parry-cue` + micro-haptics, geyser/vortex/6-kind projectile combat, Cuphead grading (`S` to `C`), and `localStorage` best-record tracking.
-   - Script load order in `index.html`: `js/config.js -> js/audio.js -> js/boss.js -> js/cuphead-hero.js -> js/renderer.js -> js/game.js`.
+## Architecture
+- **Lobby Shell**: `index.html` + `css/hub.css` + `js/hub-data.js` + `js/hub-sdk.js` + `js/hub.js`
+  - Opens each game at its standalone path `games/<id>/index.html` in a dedicated page navigation.
+  - Manages 7 Ranks (`bronze`..`legend`), 14 Achievements, Avatar customization, and real `HUB_KV` stats/leaderboards.
+- **Isolated Games**:
+  - `games/sky-gravity-boss/` (`index.html`, `css/cuphead.css`, `js/{config,audio,boss,cuphead-hero,renderer,game}.js`, `assets/`)
+  - `games/obby-tower/index.html`
+  - `games/neon-dodge/index.html`
+  - `games/parry-rush/index.html`
+- **Backend API**: `functions/api/stats.js`, `functions/api/leaderboard.js`, `wrangler.toml` (`HUB_KV` id `822aa326f6554878946521f6b9db7af8`).
 
-## Assets Inventory
-- `assets/boss_sheet.webp` (147 KB): Original packed horizontal 13-frame transparent sprite sheet (`320x320` per frame, total `4160x320`), unchanged.
-- `assets/boss_sheet.png` (1.1 MB): Original lossless PNG copy of the 13-frame sprite sheet, unchanged.
-- `assets/boss_avatar.webp` (7 KB): Original `256x256` portrait used in HUD, Start Contract, Cut-in, Death Card, and page favicon, unchanged.
-- `assets/frames/00_idle_1.png` to `12_stun_2.png`: All 13 original `512x512` transparent RGBA frames, unchanged.
-- `assets/bg_stage_p1.webp` (102 KB): Hand-painted `1280x720` Phase 1 twilight Inkwell carnival backdrop (wooden floor horizon aligned at `y = 571px` for `GROUND_Y = 616`).
-- `assets/bg_stage_rage.webp` (128 KB): Hand-painted `1280x720` Phase 2/3 crimson storm backdrop (border-cropped full-bleed, floor horizon aligned at `y = 570px` for seamless crossfade).
-- `assets/stage_curtain.webp` (91 KB): Hand-painted `1280x720` RGBA foreground velvet theater proscenium frame (transparent center, top valance tassels to `y = 105px`, bottom rail at `y = 689px`).
-- `assets/hero_icon.webp` (14 KB): Hand-painted `256x256` RGBA Cuphead hero icon used on the Death Progress Track (`#progressPlayer`) and Victory Scorecard medallion.
-- `assets/audio/` (16 real-recorded PD/CC0 MP3 files via Wikimedia Commons, `785 KB` total, metadata-stripped):
-  - `bgm_jazz.mp3` (689 KB, `44.0s` seamless crossfaded loop): *"Blues for Mundy"*, USAF Band *Airmen of Note* (Public Domain).
-  - `sfx_pop.mp3` (2.2 KB, CC0 wooden tap), `sfx_thwack.mp3` (2.8 KB, CC0 live snare), `sfx_parry.mp3` (7.4 KB, CC0 acoustic chime), `sfx_jump.mp3` (4.9 KB, PD bow-string twang), `sfx_boing.mp3` (6.8 KB, PD USAF *"Lassus Trombone"* trombone smear), `sfx_whoosh.mp3` (5.2 KB, CC0 air puff), `sfx_steam.mp3` (7.4 KB, PD steam engine), `sfx_slam.mp3` (6.5 KB, CC0 taiko bass drum), `sfx_thud.mp3` (4.6 KB, PD dull thud), `sfx_crash.mp3` (8.0 KB, PD crash cymbal), `sfx_brass_hit.mp3` (6.8 KB, PD USAF *"Adjutant's Call"* brass stab), `sfx_brass_roar.mp3` (14.4 KB, CC0 East Brother Island lighthouse foghorn), `sfx_bell.mp3` (10.8 KB, CC0 metallic ring bell), `sfx_chime.mp3` (6.8 KB, CC0 typewriter brass ding), `sfx_click.mp3` (1.9 KB, PD typewriter keystroke).
-
-## Sprite Frame Index Map
-| Index | File | Action | Playback |
+## BOSS Sprite Frame Index Map (`games/sky-gravity-boss/assets/boss_sheet.webp`)
+| Index | Source Frame (`assets/frames/`) | Action | Playback |
 | :--- | :--- | :--- | :--- |
-| 0-2 | `00_idle_1.png` .. `02_idle_3.png` | Idle / Shrug (`idle`) | Ping-pong `[0, 1, 0, 2]` @ 5 FPS |
-| 3-4 | `03_charge_1.png` .. `04_charge_2.png` | Charge / Glasses Glint (`charge`) | Loop `[3, 4]` @ 8 FPS + horizontal shake |
-| 5-7 | `05_air_drop_1.png` .. `07_air_drop_3.png` | Air Drop Flailing (`air_drop`) | Loop `[5, 6, 5, 7]` @ 12 FPS |
-| 8-9 | `08_smash_1.png` .. `09_smash_2.png` | Ground Smash (`smash`) | One-shot `[8, 9]` @ 10 FPS |
-| 10 | `10_roll_ball.png` | Rolling Ball (`roll`) | Single frame + 60 FPS Canvas rotation & afterimages |
-| 11-12 | `11_stun_1.png` .. `12_stun_2.png` | Stunned / Dizzy (`stun`) | Loop `[11, 12]` @ 5 FPS |
-
-## Features & Mechanics Summary (v5)
-- **Full-Asset Preloader Gate & 60FPS Mobile Pipeline**: Boot preloads all 6 images (`img.decode()`) and 16 real-recorded MP3s (`22/22`) before unlocking `#btnStart` (with `#btnRetryLoad` fallback on network failure). Pre-baked backdrop+vignette caches, 4-edge curtain strips, adaptive `960x540` portrait backing store, 0 `shadowBlur`, 0 `backdrop-filter`, diff-throttled GPU `scaleX`/`scaleY` HUD bars, and capped particles keep Phase 3 JS render time at `~0.39–0.43 ms/frame`.
-- **90deg Force-Rotate Mode**: `#btnStartRotate` and `#btnRotate` toggle `body.force-landscape` (CW 90deg CSS viewport rotation in portrait, automatic pass-through in physical landscape) with inverse rotated thumbstick input (`dx = rawDy, dy = -rawDx`).
-- **Difficulty Modes**: `Simple` (`220` Boss HP, `0.85x` speed, `4` Player HP, `75s` target, grade cap `B+`) and `Regular` (`300` Boss HP, `1.0x` speed, `3` Player HP, `65s` target, max grade `S`).
-- **13-Frame BOSS Scale & Foot Normalization**: `SGB.BOSS_FRAME_METRICS` stores PIL-measured bounds (`alpha > 20`) and mass-normalized scales (`idle` `1.00`, `charge` `1.03`, `air_drop` `1.09–1.10`, `smash` `1.06–1.08`, `roll` `1.11`, `stun` `1.18` using main sitting body excluding detached overhead stars). `js/renderer.js` applies spring-damped scaling and anchors feet flush on `GROUND_Y = 616` (and spin center `(anchorX, centerY)` on `roll`) while preserving pixel-faithful original sprites.
-- **3 Phases & 7 Boss Skills**:
-  - `METEOR_SLAM` (1x P1 / 2x P2 / 3x frenzy P3): Floor target telegraph, `'crack'` decals, dual shockwaves (1 guaranteed Pink Parryable), flanking crimson floor `geysers` in P2/P3, stun golden orb + floating pink parry star.
-  - `PINBALL_RICOCHET` (0 / 1 / 2 ricochets): Floor lane telegraph, fiery rolling comet trails, mid-roll bouncing pink parry stars, `'wall_dent'` + `pinballCrash()` + gravity `'debris'` sparks (1 Pink), and giant parabolic `RICOCHET_AIR` leaps across the sky in P2/P3.
-  - `PRISM_GLASSES_BEAM`: Twin-lens `'prism'` glint telegraph; P1 `low_jump` beam terminating inside blazing `GROUND_Y` `'scorch'` fountain + drifting pink prism; P2 `high_duck` horizontal beam (`oy = 558`, crouch-safe / stand-hit) combined with 3 `'floor_spark'` orbs (1 Pink); P3 two-beat `low_jump -> high_duck` sweep + 3-way `'prism_shard'` burst.
-  - `GRAVITY_METEOR_SHOWER`: Hover height `y = 395` (clear below HUD/`#skillToast`), cycling 3 distinct wave patterns (Diagonal Rain, Pendulum Wave Curtain, Pincer V-Drop) with safe gaps, top warning badges (`y >= 110px`), and 1-2 Pink parry stars per wave.
-  - `GRAVITY_WELL_RING`: Floats center `(640, 450)`, activates swirling `state.vortex` horizontal pull + `vortexCharge()`, then detonates (`ringBurst()`) into expanding radial `ring_orb` rings (`8/10/12` orbs, every 3rd Pink Parryable, staggered 2nd ring in P2/P3).
-  - `BELLY_BOUNCE_BLITZ` (2 / 3 / 4 hops): Dotted parabolic `'hop_arc'` telegraph + landing ring -> towering `HOP_AIR` (`boingHop()`) -> floor squash `'crack'` + short shock-ripple + 1-2 bouncing Pink parry stars per landing.
-  - `GRAVITY_PRESSURE_COMBO` (Phase 3 exclusive): Sweeping triple floor `geysers` + twin 5-way radial fan volleys (2 Pink each) + feint quick-slam (`feintWhoosh()`) into a `1.6s` reward `STUN` window (2 golden orbs + 2 pink stars).
-- **Cuphead Hero Kit & Mobile Controls (`~98px` tall)**: Floating-origin `#joystickZone` with anti-accidental-ducking platformer sectors (`18%` deadzone, `>42%` & `+-42 deg` down cone for Duck), default-ON Smart 8-Way Aim (`智能` / `方向`), `430 px/s` run with heel dust puffs, ground Duck lowering hurtbox (`y - 22, r = 13`) cleanly beneath `high_duck` lasers, variable-height tucked somersault jump (`90ms` coyote, `110ms` buffer), forgiving mid-air Pink Parry Slap (`0.24s`, `r + 44`, live `#btnJump.parry-cue` within `215px`, `+100` EX card, `85ms` hitstop, upward bounce, resets air-dash/parry chains, micro-haptics), `0.18s` invulnerable Smoke Bomb Dash (`0.62s` cooldown with radial HUD indicator), 8-way Peashooter darts emerging from exact fingertip muzzle, 1-card EX Mega Blast, 5-card invincible Super Art I liquid energy torrent pouring from Cuphead's sideways-tilted mug rim, and `0.85s` floating angel-ghost death transition (`DYING -> LOSE`).
-- **Overlays & Persistence**: Intro Announcer (`好戏开场！` -> `准备... 开打！`), Phase II/III Cut-ins, clean Pause/Resume (clears `#skillToast` and held inputs, auto-pauses on `visibilitychange`/`blur`), Cuphead Death Card with taunts and eased Boss Progress Track, `KNOCKOUT!` celebration into Victory Scorecard with ink-stamped Grade, and `localStorage` best record (`sgb_cuphead_best_v1`).
+| 0-2 | `00_idle_1.png` .. `02_idle_3.png` | Idle (`idle`) | Ping-pong `[0, 1, 0, 2]` @ 5 FPS |
+| 3-4 | `03_charge_1.png` .. `04_charge_2.png` | Charge (`charge`) | Loop `[3, 4]` @ 8 FPS |
+| 5-7 | `05_air_drop_1.png` .. `07_air_drop_3.png` | Air Drop (`air_drop`) | Loop `[5, 6, 5, 7]` @ 12 FPS |
+| 8-9 | `08_smash_1.png` .. `09_smash_2.png` | Smash (`smash`) | One-shot `[8, 9]` @ 10 FPS |
+| 10 | `10_roll_ball.png` | Roll (`roll`) | Single frame + 60 FPS Canvas rotation |
+| 11-12 | `11_stun_1.png` .. `12_stun_2.png` | Stun (`stun`) | Loop `[11, 12]` @ 5 FPS |
