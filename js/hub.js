@@ -85,74 +85,8 @@
   }
 
   function buildThumbArtwork(game) {
-    if (game.thumbType === 'boss') {
-      return '<img src="games/sky-gravity-boss/assets/bg_stage_p1.webp" alt="' + game.title + '" />';
-    }
-    if (game.thumbType === 'obby') {
-      return (
-        '<svg viewBox="0 0 320 200" class="tile-svg" aria-hidden="true">' +
-          '<rect width="320" height="200" fill="#171b22"/>' +
-          '<rect x="26" y="148" width="90" height="16" rx="4" fill="#00b06f"/>' +
-          '<rect x="134" y="114" width="84" height="16" rx="4" fill="#38bdf8"/>' +
-          '<rect x="198" y="76" width="92" height="16" rx="4" fill="#f5b82e"/>' +
-          '<rect x="64" y="84" width="54" height="12" rx="3" fill="#ef4444"/>' +
-          '<circle cx="244" cy="54" r="11" fill="#f5b82e" stroke="#fff" stroke-width="2.5"/>' +
-          '<rect x="158" y="80" width="24" height="28" rx="4" fill="#38bdf8" stroke="#111214" stroke-width="2"/>' +
-          '<rect x="160" y="64" width="20" height="16" rx="4" fill="#fde68a" stroke="#111214" stroke-width="2"/>' +
-        '</svg>'
-      );
-    }
-    if (game.thumbType === 'neon') {
-      return (
-        '<svg viewBox="0 0 320 200" class="tile-svg" aria-hidden="true">' +
-          '<rect width="320" height="200" fill="#08121e"/>' +
-          '<line x1="0" y1="62" x2="320" y2="138" stroke="#f43f5e" stroke-width="6" stroke-opacity="0.78"/>' +
-          '<line x1="215" y1="0" x2="108" y2="200" stroke="#f43f5e" stroke-width="5" stroke-opacity="0.6"/>' +
-          '<circle cx="96" cy="108" r="15" fill="#38bdf8" stroke="#fff" stroke-width="3"/>' +
-          '<circle cx="235" cy="56" r="11" fill="#facc15" stroke="#fff" stroke-width="2"/>' +
-          '<circle cx="246" cy="142" r="8" fill="#fb7185"/>' +
-        '</svg>'
-      );
-    }
-    if (game.thumbType === 'granny') {
-      return (
-        '<svg viewBox="0 0 320 200" class="tile-svg" aria-hidden="true">' +
-          '<defs>' +
-            '<linearGradient id="grannyCardBg" x1="0" y1="0" x2="0" y2="1">' +
-              '<stop offset="0%" stop-color="#11131a"/>' +
-              '<stop offset="100%" stop-color="#2b1218"/>' +
-            '</linearGradient>' +
-          '</defs>' +
-          '<rect width="320" height="200" fill="url(#grannyCardBg)"/>' +
-          '<circle cx="256" cy="44" r="24" fill="#fde68a" opacity="0.88"/>' +
-          '<polygon points="46,162 46,88 124,42 202,88 202,162" fill="#181920" stroke="#3b262d" stroke-width="3"/>' +
-          '<rect x="112" y="78" width="24" height="24" rx="2" fill="#f59e0b" opacity="0.88"/>' +
-          '<line x1="124" y1="78" x2="124" y2="102" stroke="#181920" stroke-width="2.5"/>' +
-          '<line x1="112" y1="90" x2="136" y2="90" stroke="#181920" stroke-width="2.5"/>' +
-          '<rect x="108" y="120" width="32" height="42" rx="3" fill="#0d0e12" stroke="#52353d" stroke-width="2"/>' +
-          '<line x1="104" y1="132" x2="144" y2="138" stroke="#9a3412" stroke-width="4"/>' +
-          '<line x1="104" y1="148" x2="144" y2="144" stroke="#9a3412" stroke-width="4"/>' +
-          '<rect x="0" y="160" width="320" height="40" fill="#0c0d11"/>' +
-          '<polygon points="0,196 184,126 196,158 0,200" fill="#fde68a" opacity="0.10"/>' +
-          '<circle cx="232" cy="116" r="14" fill="#e5e7eb"/>' +
-          '<rect x="223" y="112" width="7" height="5" rx="1" fill="#111214"/>' +
-          '<rect x="234" y="112" width="7" height="5" rx="1" fill="#111214"/>' +
-          '<path d="M214,162 L219,130 L245,130 L250,162 Z" fill="#1f232c"/>' +
-          '<line x1="250" y1="138" x2="278" y2="108" stroke="#b45309" stroke-width="4" stroke-linecap="round"/>' +
-        '</svg>'
-      );
-    }
-    return (
-      '<svg viewBox="0 0 320 200" class="tile-svg" aria-hidden="true">' +
-        '<rect width="320" height="200" fill="#1b0d20"/>' +
-        '<line x1="0" y1="100" x2="320" y2="100" stroke="rgba(255,94,168,0.28)" stroke-width="3"/>' +
-        '<line x1="160" y1="0" x2="160" y2="200" stroke="rgba(255,94,168,0.28)" stroke-width="3"/>' +
-        '<circle cx="160" cy="100" r="36" fill="rgba(255,94,168,0.18)" stroke="#ff5ea8" stroke-width="4"/>' +
-        '<circle cx="88" cy="100" r="15" fill="#ff5ea8" stroke="#140d0a" stroke-width="3"/>' +
-        '<circle cx="238" cy="100" r="14" fill="#f5b82e" stroke="#140d0a" stroke-width="3"/>' +
-        '<circle cx="160" cy="34" r="13" fill="#dc2626" stroke="#140d0a" stroke-width="3"/>' +
-      '</svg>'
-    );
+    const src = game.cover || ('assets/covers/' + game.id + '.webp');
+    return '<img src="' + escapeHtml(src) + '" alt="' + escapeHtml(game.title) + '" loading="lazy" />';
   }
 
   function renderExperienceTile(g) {

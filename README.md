@@ -20,7 +20,7 @@ Each game runs on its own standalone URL (`games/<id>/index.html`) with an indep
 
 ## Workspace Structure
 
-- `index.html`, `css/hub.css`, `js/hub-data.js`, `js/hub-sdk.js`, `js/hub.js`: Light-themed lobby shell, detail modal, Avatar Studio, Rank & Achievement progression, and global leaderboard UI.
+- `index.html`, `css/hub.css`, `js/hub-data.js`, `js/hub-sdk.js`, `js/hub.js`, `assets/covers/*.webp`: Light-themed lobby shell with real 16:9 gameplay WebP covers (`800x450`), detail modal, Avatar Studio, Rank & Achievement progression, and global leaderboard UI.
 - `functions/api/leaderboard.js`, `functions/api/stats.js`, `wrangler.toml`: Cloudflare Pages Functions bound to KV namespace `HUB_KV` for real play/like counters and per-game score leaderboards.
 - `games/sky-gravity-boss/assets/`: Original pixel-faithful BOSS sprites (`boss_sheet.webp`, `boss_sheet.png`, `boss_avatar.webp`, `frames/00_idle_1.png`..`12_stun_2.png`), painted stage layers, `hero_icon.webp`, and `audio/*.mp3` PD/CC0 recordings.
 - `docs/HANDOFF.md`: Concise technical architecture and sprite frame mapping.

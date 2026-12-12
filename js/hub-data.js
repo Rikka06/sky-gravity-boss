@@ -8,6 +8,7 @@ window.HUB_DATA = {
       genre: '动作 BOSS',
       badge: 'BOSS 战',
       path: 'games/sky-gravity-boss/index.html',
+      cover: 'assets/covers/sky-gravity-boss.webp',
       accent: '#dc2626',
       thumbType: 'boss',
       desc: '1930s 茶杯头卡通横版 BOSS 战：三阶段 7 大重力招式、真原声爵士配乐、虚拟摇杆、粉色招架与五牌必杀。'
@@ -19,6 +20,7 @@ window.HUB_DATA = {
       genre: 'Obby 跑酷',
       badge: 'Obby',
       path: 'games/obby-tower/index.html',
+      cover: 'assets/covers/obby-tower.webp',
       accent: '#00b06f',
       thumbType: 'obby',
       desc: '经典方块 Obby 向上攀登挑战！踏稳彩色浮台、跃过红色熔岩陷阱方块，不断突破检查点收集金币。'
@@ -30,6 +32,7 @@ window.HUB_DATA = {
       genre: '生存躲避',
       badge: '弹幕',
       path: 'games/neon-dodge/index.html',
+      cover: 'assets/covers/neon-dodge.webp',
       accent: '#38bdf8',
       thumbType: 'neon',
       desc: '指尖穿梭密集霓虹弹幕与激光预警线，利用相位闪避穿越火网，收集金色能量核心冲击高分榜。'
@@ -41,6 +44,7 @@ window.HUB_DATA = {
       genre: '节奏反应',
       badge: '招架',
       path: 'games/parry-rush/index.html',
+      cover: 'assets/covers/parry-rush.webp',
       accent: '#ff5ea8',
       thumbType: 'parry',
       desc: '看准粉色与金色能量球进入招架圈的瞬间果断出手，避开红色尖刺炸弹，冲击极限连击倍率。'
@@ -52,6 +56,7 @@ window.HUB_DATA = {
       genre: '恐怖逃生',
       badge: '规则怪谈',
       path: 'https://granny-escape.pages.dev/',
+      cover: 'assets/covers/granny-escape.webp',
       accent: '#b91c1c',
       thumbType: 'granny',
       desc: '第一人称 3D 古宅规则逃生：保持安静、收集关键道具，五天期限内避开持尺小黄逃出生天。'

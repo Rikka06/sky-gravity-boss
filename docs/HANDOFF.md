@@ -10,7 +10,7 @@
   - Zero electronic synthesis in `games/sky-gravity-boss/assets/audio/*.mp3`.
 
 ## Architecture
-- **Lobby Shell**: `index.html` + `css/hub.css` + `js/hub-data.js` + `js/hub-sdk.js` + `js/hub.js`
+- **Lobby Shell**: `index.html` + `css/hub.css` + `js/hub-data.js` + `js/hub-sdk.js` + `js/hub.js` + `assets/covers/*.webp` (`800x450` 16:9 real in-game WebP covers for all 5 games)
   - Opens each game at its standalone path `games/<id>/index.html` in a dedicated page navigation.
   - Manages 7 Ranks (`bronze`..`legend`), 17 Achievements, Avatar customization, and real `HUB_KV` stats/leaderboards.
 - **Isolated Games**:
